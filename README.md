@@ -1,0 +1,428 @@
+# Otto
+
+![Otto](otto.png)
+
+Otto is a minimal, file-based agent loop for autonomous coding. Each iteration starts fresh, reads the same on-disk state, and commits work for one story at a time.
+
+## Key Features
+
+### Core Capabilities
+
+- **Web Dashboard** - Real-time monitoring UI for multiple projects (`otto dashboard`)
+- **Automatic Retry** - Transient errors (API timeouts, rate limits) trigger automatic retries with exponential backoff
+- **Story Blocking** - Stories that fail repeatedly are automatically blocked to prevent infinite loops
+- **Git Cleanup** - Failed iterations automatically clean up uncommitted changes
+- **Lean Progress Log** - Detailed run info moved to `.otto/runs/`, keeping progress.md concise
+- **First-run agent selection** - Prompted to choose your default agent on first use
+- **`otto config` command** - Reconfigure your default agent anytime
+- **Improved Claude support** - Uses stdin mode (`-p -`) for reliable prompt passing
+- **Better Windows compatibility** - Fixed shell quoting and Python detection
+- **Global config storage** - Settings persist in `~/.otto/config.json`
+
+## How It Works
+
+Otto treats **files and git** as memory, not the model context:
+
+- **PRD (JSON)** - Defines stories, quality gates, and status
+- **Loop** - Executes one story per iteration
+- **State** - Persists in `.otto/` directory
+
+![Otto architecture](diagram.svg)
+
+## Installation
+
+### From npm (recommended)
+
+```bash
+npm i -g @canivel/otto
+```
+
+### From source
+
+```bash
+git clone https://github.com/canivel/otto.git
+cd otto
+npm install
+npm link
+```
+
+### Prerequisites
+
+You need at least one AI agent CLI installed:
+
+| Agent | Install Command |
+|-------|-----------------|
+| Claude | `curl -fsSL https://claude.ai/install.sh \| bash` |
+| Codex | `npm i -g @openai/codex` |
+| Droid | `curl -fsSL https://app.factory.ai/cli \| sh` |
+| OpenCode | `curl -fsSL https://opencode.ai/install.sh \| bash` |
+
+## Quick Start
+
+```bash
+# 1. Navigate to your project
+cd my-project
+
+# 2. Generate a PRD (first run prompts for agent selection)
+otto prd "A task management app with projects and due dates"
+
+# 3. Build one story at a time
+otto build 1
+```
+
+On first run, you'll see the agent selection prompt:
+
+```
+Otto Configuration
+? Select your default agent
+> claude (Anthropic Claude CLI)
+  codex (OpenAI Codex CLI)
+  droid (Factory Droid CLI)
+  opencode (OpenCode CLI)
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `otto prd ["<request>"]` | Generate a PRD JSON file via agent |
+| `otto build [n]` | Run n build iterations (default: continuous) |
+| `otto config` | Configure or change default agent |
+| `otto install` | Copy templates to current repo for customization |
+| `otto install --skills` | Install required skills (commit, dev-browser, prd) |
+| `otto overview` | Generate human-readable overview from PRD |
+| `otto ping` | Health check for agent connectivity |
+| `otto log "<message>"` | Append to activity log |
+| `otto dashboard` | Start the Otto dashboard web server |
+| `otto help` | Show help message |
+
+### Options
+
+| Option | Description |
+|--------|-------------|
+| `--agent <name>` | Override agent (codex, claude, droid, opencode) |
+| `--prd <path>` | Override PRD file path |
+| `--out <path>` | Override PRD output path (for `prd` command) |
+| `--progress <path>` | Override progress log path |
+| `--no-commit` | Dry run without committing (for `build` command) |
+| `--force` | Force overwrite (for `install` command) |
+
+## Usage Examples
+
+### Generate a PRD
+
+```bash
+# Interactive mode - prompts for description
+otto prd
+
+# Direct mode - pass description as argument
+otto prd "A REST API for user authentication with JWT tokens"
+
+# Specify output path
+otto prd --out .agents/tasks/prd-auth.json "Auth API"
+```
+
+### Build Stories
+
+```bash
+# Build one story
+otto build 1
+
+# Build 5 stories
+otto build 5
+
+# Dry run (no commits)
+otto build 1 --no-commit
+
+# Use specific PRD file
+otto build 1 --prd .agents/tasks/prd-auth.json
+
+# Override agent for this run
+otto build 1 --agent codex
+```
+
+### Configuration
+
+```bash
+# Change default agent
+otto config
+
+# Install templates for customization
+otto install
+
+# Install skills (commit, dev-browser, prd)
+otto install --skills
+```
+
+## Configuration
+
+### Global Config
+
+Otto stores global settings in `~/.otto/config.json`:
+
+```json
+{
+  "defaultAgent": "claude",
+  "configuredAt": "2026-01-19T12:00:00.000Z"
+}
+```
+
+To change your default agent:
+
+```bash
+otto config
+```
+
+### Project Config
+
+After running `otto install`, you can customize behavior in `.agents/otto/config.sh`:
+
+```bash
+# Override agent command (Claude uses stdin mode by default)
+# AGENT_CMD="claude --dangerously-skip-permissions -p -"
+
+# Build settings
+NO_COMMIT=false
+MAX_ITERATIONS=25
+STALE_SECONDS=0
+```
+
+## Template Hierarchy
+
+Otto looks for templates in this order:
+
+1. `.agents/otto/` in current project (if present)
+2. Bundled defaults from the package
+
+State and logs always go to `.otto/` in the project.
+
+## PRD Story Status
+
+The build loop automatically updates story status:
+
+| Status | Meaning |
+|--------|---------|
+| `open` | Available for selection |
+| `in_progress` | Currently being worked on (with `startedAt`) |
+| `done` | Completed (with `completedAt`) |
+| `blocked` | Too many failures (with `blockedReason`) |
+
+If a loop crashes while a story is `in_progress`, set `STALE_SECONDS` in config to auto-reopen stalled stories.
+
+## Error Handling & Retry
+
+Otto includes robust error handling for transient failures:
+
+### Automatic Retry
+
+When the agent fails with a transient error (API timeouts, rate limits, connection resets), Otto automatically retries:
+
+```
+╔═══════════════════════════════════════════════════════════╗
+║  Transient error detected, retrying (1/3)...
+╚═══════════════════════════════════════════════════════════╝
+```
+
+Detected transient errors:
+- "No messages returned" (Claude CLI)
+- Rate limit errors
+- API overload errors
+- Connection resets (ECONNRESET, ETIMEDOUT)
+- Socket hang up
+
+### Story Blocking
+
+If a story fails repeatedly (default: 3 times), it's automatically marked as `blocked`:
+
+```json
+{
+  "id": "US-001",
+  "status": "blocked",
+  "blockedReason": "Failed 3 times"
+}
+```
+
+Blocked stories are skipped in subsequent iterations. To retry a blocked story, manually change its status back to `open` in the PRD JSON.
+
+### Git Cleanup
+
+When an iteration fails, Otto automatically cleans up uncommitted changes to prevent polluting the next iteration:
+
+```bash
+# Automatic cleanup on failure
+git checkout -- .
+git clean -fd
+```
+
+### Configuration
+
+Control retry behavior in `.agents/otto/config.sh`:
+
+```bash
+# Number of retries per iteration for transient errors (default: 3)
+MAX_RETRIES=3
+
+# Delay between retries in seconds (default: 5)
+RETRY_DELAY=5
+
+# Max failures before blocking a story (default: 3)
+MAX_STORY_FAILURES=3
+```
+
+## State Files
+
+All state is stored in `.otto/` in your project:
+
+| File | Purpose |
+|------|---------|
+| `progress.md` | Append-only progress log |
+| `guardrails.md` | Lessons learned ("Signs") |
+| `activity.log` | Activity and timing log |
+| `errors.log` | Repeated failures and notes |
+| `runs/` | Raw run logs and summaries |
+
+## Dashboard
+
+Otto includes a web-based dashboard for monitoring multiple projects running in parallel. Built with React, TypeScript, and Express.
+
+### Quick Start
+
+```bash
+# Start dashboard and open in browser
+otto dashboard --open
+
+# The dashboard will be available at http://localhost:4242
+```
+
+### Starting the Dashboard
+
+```bash
+# Start dashboard on default port (4242)
+otto dashboard
+
+# Custom port
+otto dashboard --port 8080
+
+# Auto-open browser
+otto dashboard --open
+
+# Register multiple projects
+otto dashboard --projects /path/to/project1,/path/to/project2
+
+# Bind to all interfaces (for remote access)
+otto dashboard --host 0.0.0.0
+```
+
+### Dashboard Options
+
+| Option | Description |
+|--------|-------------|
+| `--port <number>` | Port to run the server on (default: 4242) |
+| `--host <hostname>` | Host to bind to (default: localhost) |
+| `--open` | Open browser automatically after starting |
+| `--projects <paths>` | Comma-separated project paths to register |
+
+### Features
+
+The dashboard provides a comprehensive view of your Otto projects:
+
+| Tab | Description |
+|-----|-------------|
+| **Overview** | Story summary, quality gates, activity feed, current iteration status |
+| **Stories** | Kanban board with Open/In Progress/Done columns |
+| **Runs** | Timeline of all iterations with duration, status, and expandable details |
+| **Logs** | Activity log, error log, and per-run logs with search and filtering |
+| **Progress** | Rendered progress.md with syntax highlighting |
+| **Guardrails** | Rendered guardrails.md with color-coded Sign entries |
+| **Metrics** | Charts showing completion rate, iteration durations, success/failure rates |
+
+### Key Capabilities
+
+- **Real-time Updates** - WebSocket-based live updates when files change
+- **Multi-project Support** - Monitor multiple Otto projects simultaneously
+- **Dark/Light Mode** - Toggle between themes
+- **Responsive Design** - Works on desktop and mobile
+- **Connection Status** - Visual indicator for WebSocket connection state
+
+### Tech Stack
+
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui, Recharts
+- **Backend**: Express, WebSocket (ws), chokidar (file watching)
+- **State**: Zustand for client state management
+
+### Adding Projects
+
+Projects can be added in three ways:
+
+1. **Automatic**: The current directory is registered if it contains `.otto/`
+2. **Command line**: Use `--projects` flag with comma-separated paths
+3. **UI**: Click "Add Project" in the dashboard and enter the project path
+
+### Running Dashboard Tests
+
+```bash
+# Run all dashboard tests (113 tests)
+npm run test:dashboard
+
+# Tests cover:
+# - Data parsers (PRD, activity log, errors log, progress.md, guardrails.md)
+# - Project manager service
+# - API endpoints
+```
+
+## Advanced
+
+### Multiple PRD Files
+
+If you have multiple PRD JSON files in `.agents/tasks/` and don't specify `--prd`, Otto will prompt you to choose.
+
+### OpenCode Server Mode
+
+For faster performance with OpenCode, run `opencode serve` in a separate terminal and uncomment the server mode lines in `.agents/otto/agents.sh`:
+
+```bash
+AGENT_OPENCODE_CMD="opencode run --attach http://localhost:4096 \"\$(cat {prompt})\""
+```
+
+### Custom Agent Commands
+
+Agents are passed prompts via stdin by default. Use `{prompt}` placeholder when the agent needs a file path instead:
+
+```bash
+# Stdin mode (default for claude, codex)
+AGENT_CMD="my-agent -"
+
+# File path mode (for agents that require a file)
+AGENT_CMD="my-agent --file {prompt}"
+```
+
+## Development
+
+### Running Tests
+
+```bash
+# Dry-run smoke tests (no agent required)
+npm test
+
+# Fast agent health check
+npm run test:ping
+
+# Integration tests (requires agents)
+OTTO_INTEGRATION=1 npm test
+
+# Full real-agent loop test
+npm run test:real
+```
+
+### Publishing
+
+```bash
+npm login
+npm publish --access public
+```
+
+> **Inspired by:** [@iannuttall/ralph](https://github.com/iannuttall/ralph) - the original file-based agent loop concept.
+
+## License
+
+MIT
