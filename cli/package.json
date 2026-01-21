@@ -1,0 +1,42 @@
+{
+  "name": "@otto-cloud/cli",
+  "version": "0.1.0",
+  "description": "CLI for Otto Cloud - interact with Otto Cloud from your terminal",
+  "type": "module",
+  "bin": {
+    "otto-cloud": "bin/otto-cloud"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "chalk": "^5.4.1",
+    "commander": "^13.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "otto",
+    "otto-cloud",
+    "cli",
+    "ai",
+    "agent",
+    "autonomous"
+  ],
+  "license": "MIT"
+}
