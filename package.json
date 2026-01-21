@@ -21,6 +21,10 @@
     "build:dashboard:server": "tsc -p dashboard/server/tsconfig.json",
     "build:dashboard:client": "npm run build --prefix dashboard/client",
     "build:dashboard": "npm run build:dashboard:server && npm run build:dashboard:client",
+    "client:dev": "npm run dev --prefix client",
+    "client:build": "npm run build --prefix client",
+    "client:preview": "npm run preview --prefix client",
+    "client:lint": "npm run lint --prefix client",
     "db:generate": "tsx node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "tsx node_modules/drizzle-kit/bin.cjs migrate",
     "db:push": "tsx node_modules/drizzle-kit/bin.cjs push"

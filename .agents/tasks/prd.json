@@ -948,7 +948,7 @@
     {
       "id": "US-025",
       "title": "Implement real-time run log streaming via WebSocket",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-024",
         "US-022"
@@ -967,13 +967,13 @@
         "Negative case: Subscribing to run in different org returns error"
       ],
       "startedAt": "2026-01-21T16:33:13.023740+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T16:33:13.023749+00:00"
+      "completedAt": "2026-01-21T16:45:46.361901+00:00",
+      "updatedAt": "2026-01-21T16:45:46.361888+00:00"
     },
     {
       "id": "US-026",
       "title": "Set up React frontend with Vite and TypeScript",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-001"
       ],
@@ -990,7 +990,10 @@
         "Add scripts to root package.json: client:dev, client:build",
         "Example: `npm run client:dev` starts Vite dev server",
         "Negative case: TypeScript errors in client fail the build"
-      ]
+      ],
+      "startedAt": "2026-01-21T16:45:48.740010+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T16:45:48.740019+00:00"
     },
     {
       "id": "US-027",
