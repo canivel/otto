@@ -8,6 +8,7 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Express server exports `app` for testing, `startServer()` for production
 - Drizzle schema files use .js extensions in imports (NodeNext module resolution), db scripts use tsx
 - BullMQ uses connection URL string (not Redis instance) to avoid ioredis version conflicts
+- Client (React) lives in client/ with separate package.json. Root scripts use --prefix client
 
 ---
 
@@ -135,3 +136,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 377970e feat(US-025): Implement real-time run log streaming via WebSocket
 - Key files: src/websocket/handlers/runLogs.ts, src/websocket/handlers/runLogs.test.ts, src/websocket/index.ts
 - Notes: subscribeRun handler with 500ms polling. Rate limiting (10 msgs/sec). Org membership validation for access control. Cleanup on disconnect.
+
+### US-026: Set up React frontend with Vite and TypeScript
+- Commit: 569877e feat(US-026): Set up React frontend with Vite and TypeScript
+- Key files: client/, vite.config.ts, package.json (scripts), AGENTS.md
+- Notes: Vite + React 19 + TypeScript template. Tailwind CSS v4 with @tailwindcss/vite. shadcn/ui initialized. Path aliases @/*. Proxy /api and /ws to backend. BrowserRouter with placeholder pages.
