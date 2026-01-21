@@ -16,3 +16,5 @@ export * from './githubInstallations.js';
 export * from './webhooks.js';
 export * from './webhookDeliveries.js';
 export * from './apiKeys.js';
+export * from './usageRecords.js';
+export * from './auditLogs.js';
