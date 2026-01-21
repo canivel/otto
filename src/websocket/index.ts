@@ -10,6 +10,13 @@ import { URL } from 'url';
 import { getDb } from '../db/index.js';
 import { users, organizations, orgMemberships, projects } from '../db/schema/index.js';
 import { eq, and } from 'drizzle-orm';
+import {
+  handleSubscribeToRun,
+  handleUnsubscribeFromRun,
+  cleanupClientSubscriptions,
+  type SubscribeToRunMessage,
+  type UnsubscribeFromRunMessage,
+} from './handlers/runLogs.js';
 
 /**
  * WebSocket message types
@@ -17,12 +24,15 @@ import { eq, and } from 'drizzle-orm';
 export type MessageType =
   | 'subscribe'
   | 'unsubscribe'
+  | 'subscribeRun'
+  | 'unsubscribeRun'
   | 'error'
   | 'subscribed'
   | 'unsubscribed'
   | 'broadcast'
   | 'heartbeat'
-  | 'pong';
+  | 'pong'
+  | 'run.log';
 
 /**
  * Base WebSocket message structure
@@ -235,14 +245,31 @@ export class OttoWebSocketServer {
       client.lastActivity = Date.now();
 
       const rawData = typeof data === 'string' ? data : (data as Buffer).toString();
-      const message = JSON.parse(rawData) as WebSocketMessage;
+      const message = JSON.parse(rawData) as WebSocketMessage & { runId?: string };
 
       switch (message.type) {
         case 'subscribe':
-          void this.handleSubscribe(client, message as SubscribeMessage);
+          // Support both room-based subscription and run log subscription
+          // If runId is provided, treat as run log subscription
+          if (message.runId) {
+            void handleSubscribeToRun(client.ws, client.userId, message as unknown as SubscribeToRunMessage);
+          } else {
+            void this.handleSubscribe(client, message as SubscribeMessage);
+          }
+          break;
+        case 'subscribeRun':
+          void handleSubscribeToRun(client.ws, client.userId, message as unknown as SubscribeToRunMessage);
           break;
         case 'unsubscribe':
-          this.handleUnsubscribe(client, message as UnsubscribeMessage);
+          // Support both room-based unsubscription and run log unsubscription
+          if (message.runId) {
+            handleUnsubscribeFromRun(client.ws, message as unknown as UnsubscribeFromRunMessage);
+          } else {
+            this.handleUnsubscribe(client, message as UnsubscribeMessage);
+          }
+          break;
+        case 'unsubscribeRun':
+          handleUnsubscribeFromRun(client.ws, message as unknown as UnsubscribeFromRunMessage);
           break;
         case 'heartbeat':
           client.isAlive = true;
@@ -414,6 +441,8 @@ export class OttoWebSocketServer {
       for (const room of client.rooms) {
         this.removeFromRoom(client, room);
       }
+      // Clean up run log subscriptions
+      cleanupClientSubscriptions(ws);
       this.clients.delete(ws);
     }
   }
