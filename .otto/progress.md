@@ -105,3 +105,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 868e69e feat(US-019): Implement Kubernetes pod execution
 - Key files: src/services/k8sService.ts, src/workers/runWorker.ts, src/config/index.ts
 - Notes: @kubernetes/client-node for K8s API. Namespace per org for isolation. Resource limits on pods. runWorker creates pod, waits for completion, cleans up.
+
+### US-020: Create agent execution container images
+- Commit: cb89a65 feat(US-020): Create agent execution container images
+- Key files: docker/agent-runner/Dockerfile, docker/agent-runner/entrypoint.sh, docker/agent-runner/README.md
+- Notes: Dockerfile with Node.js 20, Python 3, git, build tools. Installs Claude CLI and OpenAI SDK. Entrypoint validates API keys. Runs as non-root user (UID 1000).
