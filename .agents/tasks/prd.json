@@ -564,7 +564,7 @@
     {
       "id": "US-009",
       "title": "Integrate Clerk authentication",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-004"
       ],
@@ -582,13 +582,13 @@
         "Negative case: Missing/invalid session returns 401 Unauthorized"
       ],
       "startedAt": "2026-01-21T01:33:54.181865+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T01:33:54.181889+00:00"
+      "completedAt": "2026-01-21T01:46:03.495289+00:00",
+      "updatedAt": "2026-01-21T01:46:03.495273+00:00"
     },
     {
       "id": "US-010",
       "title": "Implement Clerk organization sync",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-009"
       ],
@@ -604,7 +604,10 @@
         "Middleware extracts active orgId from Clerk session",
         "Example: Creating org in Clerk and calling sync creates local record",
         "Negative case: Accessing org user doesn't belong to returns 403"
-      ]
+      ],
+      "startedAt": "2026-01-21T01:46:05.907120+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T01:46:05.907133+00:00"
     },
     {
       "id": "US-011",

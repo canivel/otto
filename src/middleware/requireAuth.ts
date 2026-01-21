@@ -12,6 +12,8 @@ import { getAuth } from '@clerk/express';
 export interface AuthContext {
   userId: string;
   sessionId: string;
+  orgId: string | null;
+  orgRole: string | null;
 }
 
 /**
@@ -24,6 +26,7 @@ export interface AuthenticatedRequest extends Request {
 /**
  * Middleware that requires a valid Clerk session
  * Returns 401 Unauthorized if session is missing or invalid
+ * Extracts active organization info from Clerk session if present
  */
 export function requireAuth(
   req: Request,
@@ -41,9 +44,12 @@ export function requireAuth(
   }
 
   // Attach auth context to request for downstream handlers
+  // Includes orgId and orgRole from Clerk session if user has an active organization
   (req as AuthenticatedRequest).auth = {
     userId: auth.userId,
     sessionId: auth.sessionId ?? '',
+    orgId: auth.orgId ?? null,
+    orgRole: auth.orgRole ?? null,
   };
 
   next();

@@ -4,3 +4,4 @@
  */
 
 export * from './userService.js';
+export * from './organizationService.js';

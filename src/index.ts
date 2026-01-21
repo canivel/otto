@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
+import { organizationsRouter } from './routes/organizations.js';
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
@@ -20,6 +21,9 @@ app.get('/', (_req: Request, res: Response) => {
 
 // Auth routes
 app.use('/api/auth', authRouter);
+
+// Organization routes
+app.use('/api/orgs', organizationsRouter);
 
 export function startServer(): void {
   app.listen(PORT, () => {
