@@ -9,6 +9,11 @@ export interface K8sConfig {
   agentImage: string;
 }
 
+export interface StripeConfig {
+  secretKey: string;
+  webhookSecret: string;
+}
+
 export interface Config {
   port: number;
   nodeEnv: string;
@@ -17,6 +22,7 @@ export interface Config {
   isTest: boolean;
   redisUrl: string;
   k8s: K8sConfig;
+  stripe: StripeConfig;
 }
 
 function getEnvVar(key: string, defaultValue?: string): string {
@@ -61,6 +67,10 @@ export function loadConfig(): Config {
       kubeconfig: getOptionalEnvVar('KUBECONFIG'),
       namespacePrefix: getEnvVar('K8S_NAMESPACE_PREFIX', 'otto-org-'),
       agentImage: getEnvVar('K8S_AGENT_IMAGE', 'otto-agent-runner:latest'),
+    },
+    stripe: {
+      secretKey: getEnvVar('STRIPE_SECRET_KEY', ''),
+      webhookSecret: getEnvVar('STRIPE_WEBHOOK_SECRET', ''),
     },
   };
 }

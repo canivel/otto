@@ -14,6 +14,8 @@ import {
   type OrgMembership,
   type NewOrgMembership,
 } from '../db/schema/index.js';
+import { createCustomer } from './stripeService.js';
+import { config } from '../config/index.js';
 
 /**
  * Clerk organization data for syncing
@@ -105,6 +107,28 @@ export async function syncOrgFromClerk(
   const insertedOrg = insertedOrgs[0];
   if (!insertedOrg) {
     throw new Error('Failed to create organization');
+  }
+
+  // Create Stripe customer for the new organization (if Stripe is configured)
+  if (config.stripe.secretKey) {
+    try {
+      await createCustomer(insertedOrg.id, insertedOrg.name);
+      // Refetch the org to get the updated stripeCustomerId
+      const updatedOrgs = await db
+        .select()
+        .from(organizations)
+        .where(eq(organizations.id, insertedOrg.id))
+        .limit(1);
+      if (updatedOrgs[0]) {
+        return {
+          organization: updatedOrgs[0],
+          created: true,
+        };
+      }
+    } catch {
+      // Stripe customer creation failed - don't fail org creation
+      // The customer can be created later when needed via getOrCreateCustomer
+    }
   }
 
   return {
