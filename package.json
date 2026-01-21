@@ -21,9 +21,9 @@
     "build:dashboard:server": "tsc -p dashboard/server/tsconfig.json",
     "build:dashboard:client": "npm run build --prefix dashboard/client",
     "build:dashboard": "npm run build:dashboard:server && npm run build:dashboard:client",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "db:generate": "tsx node_modules/drizzle-kit/bin.cjs generate",
+    "db:migrate": "tsx node_modules/drizzle-kit/bin.cjs migrate",
+    "db:push": "tsx node_modules/drizzle-kit/bin.cjs push"
   },
   "dependencies": {
     "@clack/prompts": "^0.7.0",
