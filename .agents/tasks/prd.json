@@ -827,7 +827,7 @@
     {
       "id": "US-020",
       "title": "Create agent execution container images",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-019"
       ],
@@ -846,13 +846,13 @@
         "Negative case: Missing API key env var fails with clear error"
       ],
       "startedAt": "2026-01-21T15:44:24.316631+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T15:44:24.316640+00:00"
+      "completedAt": "2026-01-21T15:50:45.557821+00:00",
+      "updatedAt": "2026-01-21T15:50:45.557802+00:00"
     },
     {
       "id": "US-021",
       "title": "Implement prompt generation for runs",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-020"
       ],
@@ -868,7 +868,10 @@
         "Store generated prompt in run metadata",
         "Example: Generated prompt includes all story acceptance criteria",
         "Negative case: Missing story data throws validation error"
-      ]
+      ],
+      "startedAt": "2026-01-21T15:50:47.877310+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T15:50:47.877319+00:00"
     },
     {
       "id": "US-022",

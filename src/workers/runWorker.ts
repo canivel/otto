@@ -22,6 +22,11 @@ import {
   getOrgNamespace,
   type PodInfo,
 } from '../services/k8sService.js';
+import {
+  generatePrompt,
+  storePromptInRunMetadata,
+  StoryValidationError,
+} from '../services/promptService.js';
 
 /**
  * Worker instance singleton
@@ -165,10 +170,35 @@ async function processRunJob(
     // Get the namespace for cleanup in case of failure
     namespace = getOrgNamespace(project.orgId);
 
-    // Create K8s pod for the run
-    // Note: Actual prompt generation will be implemented in US-021
-    // For now, we use a placeholder prompt
-    const prompt = `Run story ${storyId ?? 'auto-selected'} for project ${project.name}`;
+    // Generate prompt using promptService
+    let prompt: string;
+    try {
+      const generatedPrompt = await generatePrompt({
+        runId,
+        projectId,
+        storyId: storyId ?? null,
+        orgId: project.orgId,
+        repoRoot: '/workspace',
+        iteration: 1,
+        noCommit: false,
+      });
+
+      prompt = generatedPrompt.prompt;
+
+      // Store the generated prompt in run metadata
+      await storePromptInRunMetadata(runId, generatedPrompt);
+
+      console.log(`[RunWorker] Generated prompt for run ${runId}`, {
+        storyId: generatedPrompt.metadata.storyId,
+        storyTitle: generatedPrompt.metadata.storyTitle,
+      });
+    } catch (error) {
+      if (error instanceof StoryValidationError) {
+        // Story validation error - fail the run immediately
+        throw new Error(`Prompt generation failed: ${error.message}`);
+      }
+      throw error;
+    }
 
     podName = await createRunPod({
       runId,
