@@ -89,3 +89,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: bbf1aef feat(US-016): Implement repository cloning service
 - Key files: src/services/gitCloneService.ts, src/services/gitCloneService.test.ts
 - Notes: simple-git for cloning. cloneRepo uses installation token for auth. Shallow clone to temp dir. cleanupRepo/cleanupAllRepos for tracking. Clear error messages for non-existent repo/branch.
+
+### US-017: Create Runs API for starting agent execution
+- Commit: 284da65 feat(US-017): Create Runs API for starting agent execution
+- Key files: src/services/runService.ts, src/routes/runs.ts
+- Notes: POST/GET /api/projects/:projectId/runs endpoints. Auto-selects next open story with dependency resolution. Returns 400 when no open stories. Status filtering and pagination supported.
