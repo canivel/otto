@@ -176,3 +176,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: dec833d feat(US-043): Implement Billing page in frontend
 - Key files: client/src/pages/BillingPage.tsx, client/src/components/ui/{card,table,skeleton,button}.tsx
 - Notes: Billing page with usage summary cards, payment method display (masked), Stripe checkout integration, invoices table with download links, 7-day usage chart. No payment method shows setup prompt.
+
+### US-045: Implement User Settings page
+- Commit: 0ee6ad2 feat(US-045): Implement User Settings page
+- Key files: client/src/pages/SettingsPage.tsx, client/src/components/ui/{tabs,input,label,switch,dialog,alert-dialog}.tsx
+- Notes: Three tabs: Profile (Clerk UserProfile), API Keys (list/create/revoke with copy-once key), Preferences (dark mode/notifications in localStorage). Warning shown when revoking last key.
