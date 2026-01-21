@@ -141,3 +141,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 569877e feat(US-026): Set up React frontend with Vite and TypeScript
 - Key files: client/, vite.config.ts, package.json (scripts), AGENTS.md
 - Notes: Vite + React 19 + TypeScript template. Tailwind CSS v4 with @tailwindcss/vite. shadcn/ui initialized. Path aliases @/*. Proxy /api and /ws to backend. BrowserRouter with placeholder pages.
+
+### US-027: Integrate Clerk authentication in frontend
+- Commit: 07684f1 feat(US-027): Integrate Clerk authentication in frontend
+- Key files: client/src/providers/ClerkProvider.tsx, pages/LoginPage.tsx, pages/SignupPage.tsx, components/UserButton.tsx, App.tsx
+- Notes: @clerk/clerk-react with env-based publishable key. Protected routes via SignedIn/SignedOut. AuthSync calls /api/auth/sync after login. User redirected to /login if unauthenticated.
