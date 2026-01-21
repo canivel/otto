@@ -9,6 +9,7 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Drizzle schema files use .js extensions in imports (NodeNext module resolution), db scripts use tsx
 - BullMQ uses connection URL string (not Redis instance) to avoid ioredis version conflicts
 - Client (React) lives in client/ with separate package.json. Root scripts use --prefix client
+- CLI lives in cli/ with separate package.json (@otto-cloud/cli). Uses commander + chalk for CLI framework.
 
 ---
 
@@ -181,3 +182,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 0ee6ad2 feat(US-045): Implement User Settings page
 - Key files: client/src/pages/SettingsPage.tsx, client/src/components/ui/{tabs,input,label,switch,dialog,alert-dialog}.tsx
 - Notes: Three tabs: Profile (Clerk UserProfile), API Keys (list/create/revoke with copy-once key), Preferences (dark mode/notifications in localStorage). Warning shown when revoking last key.
+
+### US-048: Create CLI package structure
+- Commit: d0dfefb feat(US-048): Create CLI package structure
+- Key files: cli/package.json, cli/tsconfig.json, cli/src/index.ts, cli/bin/otto-cloud, cli/src/commands/
+- Notes: Separate package @otto-cloud/cli with commander + chalk. Commands: login, logout, projects, runs. Build to cli/dist. Future auth implementation in US-049.
