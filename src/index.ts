@@ -5,6 +5,7 @@ import { organizationsRouter } from './routes/organizations.js';
 import { projectsRouter } from './routes/projects.js';
 import { prdsRouter } from './routes/prds.js';
 import { storiesRouter } from './routes/stories.js';
+import { githubRouter } from './routes/github.js';
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
@@ -36,6 +37,9 @@ app.use('/api/projects/:projectId/prd', prdsRouter);
 
 // Story routes (nested under projects)
 app.use('/api/projects/:projectId/stories', storiesRouter);
+
+// GitHub routes
+app.use('/api/github', githubRouter);
 
 export function startServer(): void {
   app.listen(PORT, () => {

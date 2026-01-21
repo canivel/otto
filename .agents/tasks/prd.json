@@ -31,7 +31,7 @@
   "stack": {
     "framework": "Node.js + Express",
     "frontend": "React 19 + Vite + Tailwind CSS + shadcn/ui",
-    "database": "PostgreSQL via Supabase",
+    "database": "PostgreSQL (local Docker for dev, Supabase for production)",
     "auth": "Clerk (email/password + OAuth + org management)",
     "payments": "Stripe (usage-based billing)",
     "realtime": "WebSocket (ws) + xterm.js terminal emulator",
@@ -634,7 +634,7 @@
     {
       "id": "US-012",
       "title": "Implement Projects CRUD API",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-011"
       ],
@@ -654,13 +654,13 @@
         "Negative case: Creating project with duplicate slug returns 409"
       ],
       "startedAt": "2026-01-21T02:08:20.557685+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T02:08:20.557699+00:00"
+      "completedAt": "2026-01-21T14:33:57.528515+00:00",
+      "updatedAt": "2026-01-21T14:33:57.528501+00:00"
     },
     {
       "id": "US-013",
       "title": "Implement PRD CRUD API",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-012"
       ],
@@ -676,12 +676,15 @@
         "Extract stories from PRD and upsert to stories table",
         "Example: Uploading valid PRD creates PRD and Story records",
         "Negative case: Invalid PRD structure returns 400 with validation errors"
-      ]
+      ],
+      "startedAt": "2026-01-21T14:33:59.872314+00:00",
+      "completedAt": "2026-01-21T14:43:31.992172+00:00",
+      "updatedAt": "2026-01-21T14:43:31.992159+00:00"
     },
     {
       "id": "US-014",
       "title": "Implement Stories API",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-013"
       ],
@@ -696,12 +699,15 @@
         "Include dependency resolution in responses",
         "Example: Updating story to done sets completedAt timestamp",
         "Negative case: Setting invalid status returns 400"
-      ]
+      ],
+      "startedAt": "2026-01-21T14:43:34.314417+00:00",
+      "completedAt": "2026-01-21T14:53:24.087115+00:00",
+      "updatedAt": "2026-01-21T14:53:24.087095+00:00"
     },
     {
       "id": "US-015",
       "title": "Set up GitHub App integration",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-011"
       ],
@@ -718,7 +724,10 @@
         "GET /api/github/repos - lists accessible repos for org",
         "Example: After installation, can list repos user granted access to",
         "Negative case: Accessing repo without installation returns 403"
-      ]
+      ],
+      "startedAt": "2026-01-21T14:53:26.494366+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T14:53:26.494375+00:00"
     },
     {
       "id": "US-016",

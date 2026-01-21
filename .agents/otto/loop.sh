@@ -837,7 +837,147 @@ is_transient_error() {
   if grep -q "API error" "$log_file"; then
     return 0
   fi
+  # Claude rate limit with reset time
+  if grep -q "hit your limit" "$log_file"; then
+    return 0
+  fi
   return 1
+}
+
+# Check if the log file contains a rate limit with a reset time
+# Returns 0 (true) if rate limited with reset time, sets RATE_LIMIT_RESET_SECONDS
+# The message format is: "You've hit your limit · resets 10pm (America/New_York)"
+check_rate_limit_reset() {
+  local log_file="$1"
+  RATE_LIMIT_RESET_SECONDS=0
+
+  if [ ! -f "$log_file" ]; then
+    return 1
+  fi
+
+  # Look for Claude's rate limit message
+  local reset_line
+  reset_line=$(grep -i "hit your limit.*resets" "$log_file" 2>/dev/null || true)
+
+  if [ -z "$reset_line" ]; then
+    return 1
+  fi
+
+  echo "Rate limit detected: $reset_line"
+
+  # Parse the reset time using Python for robust timezone handling
+  RATE_LIMIT_RESET_SECONDS=$($PYTHON_CMD - "$reset_line" <<'PY'
+import re
+import sys
+from datetime import datetime, timedelta
+
+line = sys.argv[1]
+
+# Extract time and timezone: "resets 10pm (America/New_York)" or "resets 3:30pm (America/New_York)"
+match = re.search(r'resets\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm))\s*\(([^)]+)\)', line, re.IGNORECASE)
+
+if not match:
+    print("0")
+    sys.exit(0)
+
+time_str = match.group(1).strip()
+tz_name = match.group(2).strip()
+
+try:
+    # Try to use zoneinfo (Python 3.9+)
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo(tz_name)
+except ImportError:
+    # Fallback: assume local timezone matches
+    tz = None
+
+# Parse the time
+now = datetime.now()
+try:
+    if ':' in time_str:
+        reset_time = datetime.strptime(time_str, "%I:%M%p")
+    else:
+        reset_time = datetime.strptime(time_str, "%I%p")
+except ValueError:
+    print("0")
+    sys.exit(0)
+
+# Combine with today's date
+reset_dt = now.replace(hour=reset_time.hour, minute=reset_time.minute, second=0, microsecond=0)
+
+# If reset time is in the past, it means tomorrow
+if reset_dt <= now:
+    reset_dt += timedelta(days=1)
+
+# Calculate seconds until reset, add 60 seconds buffer
+seconds_until_reset = int((reset_dt - now).total_seconds()) + 60
+
+# Cap at 12 hours max to prevent infinite waits
+max_wait = 12 * 60 * 60
+if seconds_until_reset > max_wait:
+    seconds_until_reset = max_wait
+
+print(max(60, seconds_until_reset))  # At least 60 seconds
+PY
+)
+
+  if [ "$RATE_LIMIT_RESET_SECONDS" -gt 0 ]; then
+    return 0
+  fi
+  return 1
+}
+
+# Format seconds as human-readable duration
+format_duration() {
+  local seconds="$1"
+  local hours=$((seconds / 3600))
+  local minutes=$(((seconds % 3600) / 60))
+  local secs=$((seconds % 60))
+
+  if [ "$hours" -gt 0 ]; then
+    printf "%dh %dm %ds" "$hours" "$minutes" "$secs"
+  elif [ "$minutes" -gt 0 ]; then
+    printf "%dm %ds" "$minutes" "$secs"
+  else
+    printf "%ds" "$secs"
+  fi
+}
+
+# Wait for rate limit reset with countdown display
+wait_for_rate_limit_reset() {
+  local wait_seconds="$1"
+  local reset_time
+  reset_time=$(date -d "+${wait_seconds} seconds" '+%H:%M:%S' 2>/dev/null || date -v+${wait_seconds}S '+%H:%M:%S' 2>/dev/null || echo "unknown")
+
+  echo ""
+  echo "╔═══════════════════════════════════════════════════════════════════════╗"
+  echo "║  RATE LIMIT HIT - Waiting for reset"
+  echo "║  Will resume at: $reset_time (in $(format_duration "$wait_seconds"))"
+  echo "╚═══════════════════════════════════════════════════════════════════════╝"
+  echo ""
+  log_activity "Rate limit hit, waiting $(format_duration "$wait_seconds") until reset"
+
+  # Show countdown every minute for long waits, every 10s for short waits
+  local remaining="$wait_seconds"
+  local interval=60
+  if [ "$wait_seconds" -lt 300 ]; then
+    interval=10
+  fi
+
+  while [ "$remaining" -gt 0 ]; do
+    if [ "$remaining" -le "$interval" ]; then
+      sleep "$remaining"
+      remaining=0
+    else
+      printf "\r  Waiting... %s remaining    " "$(format_duration "$remaining")"
+      sleep "$interval"
+      remaining=$((remaining - interval))
+    fi
+  done
+
+  printf "\r  Rate limit reset! Resuming...                    \n"
+  echo ""
+  log_activity "Rate limit reset, resuming iterations"
 }
 
 # Clean up uncommitted changes after failed iteration
@@ -1163,6 +1303,14 @@ for i in $(seq 1 "$MAX_ITERATIONS"); do
       break
     fi
 
+    # Check for rate limit with reset time - wait and retry without counting against retries
+    if check_rate_limit_reset "$LOG_FILE"; then
+      git_cleanup_dirty
+      wait_for_rate_limit_reset "$RATE_LIMIT_RESET_SECONDS"
+      # Don't increment retry count - rate limits are expected and recoverable
+      continue
+    fi
+
     # Check if this is a transient error worth retrying
     if is_transient_error "$LOG_FILE"; then
       RETRY_COUNT=$((RETRY_COUNT + 1))
@@ -1175,7 +1323,7 @@ for i in $(seq 1 "$MAX_ITERATIONS"); do
         # Clean up any dirty state before retry
         git_cleanup_dirty
         # Exponential backoff: 10s, 20s, 40s, ...
-        local backoff_delay=$((RETRY_DELAY * (1 << (RETRY_COUNT - 1))))
+        backoff_delay=$((RETRY_DELAY * (1 << (RETRY_COUNT - 1))))
         echo "Waiting ${backoff_delay}s before retry..."
         sleep "$backoff_delay"
         continue

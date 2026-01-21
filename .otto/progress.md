@@ -69,3 +69,13 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 8db09f6 feat(US-012): Implement Projects CRUD API
 - Key files: src/services/projectService.ts, src/routes/projects.ts, src/index.ts
 - Notes: Full CRUD with pagination. Auto-generates slug from name. Validates slug uniqueness within org (409 on duplicate). Soft delete via archived status. All mutations logged to audit_logs.
+
+### US-013: Implement PRD CRUD API
+- Commit: 98e5a5e feat(US-013): Implement PRD CRUD API
+- Key files: src/services/prdService.ts, src/routes/prds.ts, src/index.ts
+- Notes: PRD routes nested under /api/projects/:projectId/prd. Version history with auto-increment. Story extraction from PRD content with upsert. Validates Otto PRD format.
+
+### US-014: Implement Stories API
+- Commit: 6d6c844 feat(US-014): Implement Stories API
+- Key files: src/services/storyService.ts, src/routes/stories.ts
+- Notes: Story routes at /api/projects/:projectId/stories. Status filtering (open,done,blocked), dependency resolution in responses. completedAt auto-set on done status.
