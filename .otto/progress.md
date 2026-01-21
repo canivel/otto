@@ -79,3 +79,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 6d6c844 feat(US-014): Implement Stories API
 - Key files: src/services/storyService.ts, src/routes/stories.ts
 - Notes: Story routes at /api/projects/:projectId/stories. Status filtering (open,done,blocked), dependency resolution in responses. completedAt auto-set on done status.
+
+### US-015: Set up GitHub App integration
+- Commit: 5b0034d feat(US-015): Set up GitHub App integration
+- Key files: src/services/githubService.ts, src/routes/github.ts
+- Notes: @octokit/rest + @octokit/auth-app. Endpoints: /api/github/install-url, /callback, /repos, /installation. getInstallationToken for repo access. 403 for no installation.
