@@ -115,3 +115,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 8128717 feat(US-021): Implement prompt generation for runs
 - Key files: src/services/promptService.ts, src/workers/runWorker.ts
 - Notes: generatePrompt function with project context, story, acceptance criteria, quality gates, recent progress. StoryValidationError for missing data. Prompt stored in run metadata.
+
+### US-022: Implement run log streaming to database
+- Commit: 1e906d3 feat(US-022): Implement run log streaming to database
+- Key files: src/services/runLogService.ts, src/workers/runWorker.ts
+- Notes: appendLog batches inserts (100 entries max, 1s timeout). parseLogLine classifies stdout/stderr/system. runWorker streams logs during execution with flushLogs on termination.
