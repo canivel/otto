@@ -12,6 +12,7 @@ import { stripeRouter } from './routes/stripe.js';
 import { usageRouter } from './routes/usage.js';
 import { billingRouter } from './routes/billing.js';
 import { webhooksRouter } from './routes/webhooks.js';
+import { apiKeysRouter } from './routes/apiKeys.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 
 const app = express();
@@ -65,6 +66,9 @@ app.use('/api/orgs', billingRouter);
 
 // Webhook routes (nested under projects)
 app.use('/api/projects/:projectId/webhooks', webhooksRouter);
+
+// API keys routes
+app.use('/api/api-keys', apiKeysRouter);
 
 export function startServer(): HttpServer {
   // Initialize WebSocket server attached to HTTP server
