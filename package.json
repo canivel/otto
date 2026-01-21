@@ -2,16 +2,22 @@
   "name": "@canivel/otto",
   "version": "0.3.0",
   "description": "Minimal, file-based agent loop for autonomous coding. Inspired by @iannuttall/ralph with improved Claude support, dashboard, and first-run configuration.",
+  "type": "module",
   "bin": {
-    "otto": "bin/otto"
+    "otto": "bin/otto.cjs"
   },
   "scripts": {
-    "test": "node tests/cli-smoke.mjs && node tests/agent-loops.mjs && node tests/dashboard-parsers.mjs && node tests/dashboard-project-manager.mjs && node tests/dashboard-api.mjs",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:cli": "node tests/cli-smoke.mjs && node tests/agent-loops.mjs && node tests/dashboard-parsers.mjs && node tests/dashboard-project-manager.mjs && node tests/dashboard-api.mjs",
     "test:dashboard": "node tests/dashboard-parsers.mjs && node tests/dashboard-project-manager.mjs && node tests/dashboard-api.mjs",
     "test:real": "node tests/real-agents.mjs",
     "test:ping": "node tests/agent-ping.mjs",
-    "typecheck": "tsc --noEmit -p dashboard/server/tsconfig.json",
-    "lint": "echo 'No linter configured'",
     "build:dashboard:server": "tsc -p dashboard/server/tsconfig.json",
     "build:dashboard:client": "npm run build --prefix dashboard/client",
     "build:dashboard": "npm run build:dashboard:server && npm run build:dashboard:client"
@@ -26,11 +32,19 @@
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
+    "@types/supertest": "^6.0.2",
     "@types/ws": "^8.5.10",
     "@types/cors": "^2.8.17",
     "@types/uuid": "^9.0.7",
     "@types/node": "^20.10.0",
-    "typescript": "^5.3.3"
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "eslint": "^8.57.0",
+    "prettier": "^3.2.0",
+    "supertest": "^6.3.4",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3",
+    "vitest": "^1.2.0"
   },
   "repository": {
     "type": "git",
@@ -61,6 +75,7 @@
     "skills",
     "dashboard/server/dist",
     "dashboard/server/public",
+    "dist",
     "README.md",
     "LICENSE"
   ]

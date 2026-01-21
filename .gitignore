@@ -12,6 +12,7 @@ pnpm-debug.log*
 # Env
 .env
 .env.*
+!.env.example
 
 # Local Otto state
 .otto/
