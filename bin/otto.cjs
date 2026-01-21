@@ -709,8 +709,9 @@ async function main() {
 
     // Start the server
     const port = dashboardPort || 4242;
-    const host = dashboardHost || "localhost";
-    const serverUrl = `http://${host}:${port}`;
+    // Use 127.0.0.1 explicitly to avoid IPv6 issues on Windows
+    const host = dashboardHost || "127.0.0.1";
+    const serverUrl = `http://localhost:${port}`;
 
     server.listen(port, host, () => {
       console.log(`Otto Dashboard server running at ${serverUrl}`);

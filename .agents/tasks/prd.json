@@ -1,531 +1,1661 @@
 {
   "version": 1,
-  "project": "Ralph Dashboard",
-  "overview": "A real-time web dashboard for visualizing Ralph agent loop progress across multiple concurrent projects. Provides visibility into stories, iterations, logs, errors, and guardrails for users running long autonomous coding sessions.",
+  "project": "Otto Cloud",
+  "overview": "A SaaS multi-tenant platform that brings Otto's autonomous coding agent capabilities to the cloud. Teams can create projects, connect GitHub repos, and run AI agents (Claude, OpenAI) to build software autonomously with real-time monitoring via web dashboard or CLI.",
   "goals": [
-    "Enable users to monitor multiple Ralph projects running in parallel",
-    "Provide real-time updates via WebSocket when .ralph/ files change",
-    "Visualize story progress with a kanban board interface",
-    "Display run history with git commits, duration, and status",
-    "Offer searchable log viewing for activity, errors, and run logs",
-    "Render progress.md and guardrails.md with proper markdown formatting",
-    "Show metrics and charts for completion rate, duration trends, and success rates"
+    "Enable teams to run autonomous coding agents in the cloud without local setup",
+    "Provide real-time visibility into agent execution via terminal emulator",
+    "Support GitHub integration for seamless repo cloning and commits",
+    "Implement usage-based billing with Stripe",
+    "Achieve SOC 2 compliance from the start",
+    "Deliver Manus-like capabilities: autonomous execution, web browsing, file management"
   ],
   "nonGoals": [
-    "Remote/SSH project monitoring (future enhancement)",
-    "Mobile app support",
-    "Executing or modifying Ralph runs from the dashboard",
-    "Real-time code editing"
+    "GitLab or Bitbucket integration (future)",
+    "Self-hosted/on-premise deployment",
+    "Mobile native apps",
+    "Custom agent development (users can't bring their own agents)",
+    "Real-time collaboration/multiplayer editing"
+  ],
+  "successMetrics": [
+    "Users can go from signup to first successful agent run in under 10 minutes",
+    "Agent execution completes with 95%+ success rate",
+    "Real-time terminal updates with <500ms latency",
+    "Zero security incidents related to agent sandboxing"
+  ],
+  "openQuestions": [
+    "Specific Kubernetes cluster provider (GKE, EKS, or self-managed)?",
+    "Rate limits per tier for usage-based billing?",
+    "Retention period for run logs and artifacts?"
   ],
   "stack": {
-    "backend": "Node.js with Express.js and ws (WebSocket)",
-    "fileWatching": "chokidar for cross-platform file watching",
-    "frontend": "React 18 with Vite, Tailwind CSS, shadcn/ui components",
-    "state": "Zustand for client state management",
-    "charts": "Recharts for metrics visualization",
-    "markdown": "react-markdown for rendering .md files"
+    "framework": "Node.js + Express",
+    "frontend": "React 19 + Vite + Tailwind CSS + shadcn/ui",
+    "database": "PostgreSQL via Supabase",
+    "auth": "Clerk (email/password + OAuth + org management)",
+    "payments": "Stripe (usage-based billing)",
+    "realtime": "WebSocket (ws) + xterm.js terminal emulator",
+    "execution": "Kubernetes pods (isolated per run)",
+    "git": "GitHub API + git CLI",
+    "hosting": "To be determined (likely Vercel/Railway for app, GKE for execution)"
   },
+  "routes": [
+    {
+      "path": "/",
+      "name": "Landing",
+      "purpose": "Marketing page with signup CTA"
+    },
+    {
+      "path": "/login",
+      "name": "Login",
+      "purpose": "Clerk-managed authentication"
+    },
+    {
+      "path": "/signup",
+      "name": "Signup",
+      "purpose": "Clerk-managed registration"
+    },
+    {
+      "path": "/dashboard",
+      "name": "Dashboard",
+      "purpose": "Overview of org projects and recent activity"
+    },
+    {
+      "path": "/projects",
+      "name": "Projects List",
+      "purpose": "List all projects in the organization"
+    },
+    {
+      "path": "/projects/new",
+      "name": "New Project",
+      "purpose": "Create project wizard with GitHub repo selection"
+    },
+    {
+      "path": "/projects/:id",
+      "name": "Project Detail",
+      "purpose": "Project overview with PRD, stories, and runs"
+    },
+    {
+      "path": "/projects/:id/prd",
+      "name": "PRD Editor",
+      "purpose": "View and edit project PRD"
+    },
+    {
+      "path": "/projects/:id/runs",
+      "name": "Runs List",
+      "purpose": "History of all agent runs"
+    },
+    {
+      "path": "/projects/:id/runs/:runId",
+      "name": "Run Detail",
+      "purpose": "Live terminal view of agent execution"
+    },
+    {
+      "path": "/projects/:id/files",
+      "name": "File Browser",
+      "purpose": "Browse and preview project files/artifacts"
+    },
+    {
+      "path": "/projects/:id/settings",
+      "name": "Project Settings",
+      "purpose": "Configure agents, webhooks, environment"
+    },
+    {
+      "path": "/team",
+      "name": "Team Management",
+      "purpose": "Invite members, manage roles"
+    },
+    {
+      "path": "/team/audit-log",
+      "name": "Audit Log",
+      "purpose": "View all team actions for compliance"
+    },
+    {
+      "path": "/billing",
+      "name": "Billing",
+      "purpose": "Usage dashboard, invoices, payment methods"
+    },
+    {
+      "path": "/settings",
+      "name": "User Settings",
+      "purpose": "Profile, API keys, preferences"
+    },
+    {
+      "path": "/docs",
+      "name": "API Documentation",
+      "purpose": "Interactive API docs"
+    },
+    {
+      "path": "/docs/webhooks",
+      "name": "Webhooks Docs",
+      "purpose": "Webhook event reference"
+    }
+  ],
+  "uiNotes": [
+    "Use shadcn/ui components for consistent design",
+    "Dark mode support required",
+    "Terminal emulator uses xterm.js with WebGL renderer for performance",
+    "Responsive design for tablet+ (mobile is secondary)",
+    "Loading skeletons for all async data",
+    "Toast notifications for actions and errors"
+  ],
+  "dataModel": [
+    {
+      "entity": "Organization",
+      "fields": [
+        "id",
+        "name",
+        "slug",
+        "clerkOrgId",
+        "stripeCustomerId",
+        "plan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "entity": "User",
+      "fields": [
+        "id",
+        "email",
+        "name",
+        "clerkUserId",
+        "avatarUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "entity": "OrgMembership",
+      "fields": [
+        "id",
+        "orgId",
+        "userId",
+        "role (owner|admin|member)",
+        "createdAt"
+      ]
+    },
+    {
+      "entity": "Project",
+      "fields": [
+        "id",
+        "orgId",
+        "name",
+        "slug",
+        "description",
+        "githubRepoUrl",
+        "githubInstallationId",
+        "defaultBranch",
+        "defaultAgent",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "entity": "PRD",
+      "fields": [
+        "id",
+        "projectId",
+        "version",
+        "content (JSONB)",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "entity": "Story",
+      "fields": [
+        "id",
+        "prdId",
+        "storyId (US-001)",
+        "title",
+        "description",
+        "status",
+        "dependsOn",
+        "acceptanceCriteria",
+        "completedAt",
+        "createdAt"
+      ]
+    },
+    {
+      "entity": "Run",
+      "fields": [
+        "id",
+        "projectId",
+        "storyId",
+        "status (pending|running|success|failed|cancelled)",
+        "agent",
+        "startedAt",
+        "completedAt",
+        "durationMs",
+        "tokensUsed",
+        "cost",
+        "commitSha",
+        "errorMessage",
+        "metadata (JSONB)"
+      ]
+    },
+    {
+      "entity": "RunLog",
+      "fields": [
+        "id",
+        "runId",
+        "timestamp",
+        "type (stdout|stderr|system)",
+        "content"
+      ]
+    },
+    {
+      "entity": "Artifact",
+      "fields": [
+        "id",
+        "runId",
+        "projectId",
+        "path",
+        "contentType",
+        "size",
+        "storageUrl",
+        "createdAt"
+      ]
+    },
+    {
+      "entity": "GitHubInstallation",
+      "fields": [
+        "id",
+        "orgId",
+        "installationId",
+        "accountLogin",
+        "accountType",
+        "permissions",
+        "createdAt"
+      ]
+    },
+    {
+      "entity": "Webhook",
+      "fields": [
+        "id",
+        "projectId",
+        "url",
+        "secret",
+        "events",
+        "active",
+        "createdAt"
+      ]
+    },
+    {
+      "entity": "WebhookDelivery",
+      "fields": [
+        "id",
+        "webhookId",
+        "event",
+        "payload",
+        "responseStatus",
+        "responseBody",
+        "deliveredAt"
+      ]
+    },
+    {
+      "entity": "APIKey",
+      "fields": [
+        "id",
+        "userId",
+        "orgId",
+        "name",
+        "keyHash",
+        "lastUsedAt",
+        "expiresAt",
+        "createdAt"
+      ]
+    },
+    {
+      "entity": "UsageRecord",
+      "fields": [
+        "id",
+        "orgId",
+        "runId",
+        "tokensUsed",
+        "cost",
+        "recordedAt"
+      ]
+    },
+    {
+      "entity": "AuditLog",
+      "fields": [
+        "id",
+        "orgId",
+        "userId",
+        "action",
+        "resourceType",
+        "resourceId",
+        "metadata (JSONB)",
+        "ipAddress",
+        "createdAt"
+      ]
+    }
+  ],
+  "importFormat": {
+    "description": "PRD JSON format compatible with Otto open-source",
+    "example": {
+      "version": 1,
+      "project": "Example",
+      "stories": [
+        {
+          "id": "US-001",
+          "title": "...",
+          "status": "open"
+        }
+      ]
+    }
+  },
+  "rules": [
+    "All agent execution happens in isolated Kubernetes pods",
+    "Pods are destroyed after run completion (ephemeral)",
+    "GitHub tokens are scoped to specific repos via GitHub App installation",
+    "Usage is tracked per run and aggregated for billing",
+    "Audit logs capture all write operations for SOC 2",
+    "API keys are hashed, never stored in plain text",
+    "WebSocket connections require valid session token",
+    "CLI authenticates via device flow or API key"
+  ],
   "qualityGates": [
-    "npm run typecheck",
+    "npm run test",
     "npm run lint",
-    "npm test -- --run"
+    "npm run typecheck",
+    "npm run build"
   ],
   "stories": [
     {
       "id": "US-001",
-      "title": "Project structure and dependencies setup",
-      "description": "Set up the dashboard directory structure within the Ralph project. Create dashboard/server/ and dashboard/client/ directories. Add all required dependencies to package.json for the backend (express, ws, chokidar, cors, uuid) and create a separate package.json for the frontend (React, Vite, Tailwind, shadcn/ui, Zustand, Recharts, react-markdown). Configure TypeScript for both server and client.",
-      "acceptanceCriteria": [
-        "dashboard/server/ directory exists with TypeScript config",
-        "dashboard/client/ directory exists with Vite + React + TypeScript config",
-        "All dependencies listed in DASHBOARD_PLAN.md are added",
-        "npm install completes without errors",
-        "Basic TypeScript compilation works for both server and client"
-      ],
-      "dependsOn": [],
+      "title": "Initialize greenfield project with Node.js + TypeScript",
       "status": "done",
-      "startedAt": "2026-01-20T00:54:54.024302+00:00",
-      "completedAt": "2026-01-20T01:14:24.053901+00:00",
-      "updatedAt": "2026-01-20T01:14:24.053879+00:00"
+      "dependsOn": [],
+      "description": "As a developer, I want a properly scaffolded Node.js + TypeScript project so that we have a solid foundation for Otto Cloud.",
+      "acceptanceCriteria": [
+        "Run `npm init -y` to create package.json",
+        "Install TypeScript and configure tsconfig.json with strict mode",
+        "Install Express and @types/express",
+        "Install ESLint with TypeScript plugin and create .eslintrc.js",
+        "Install Prettier and create .prettierrc",
+        "Create src/index.ts with basic Express server on port 3000",
+        "Add npm scripts: start, dev, build, lint, typecheck, test",
+        "Install vitest for testing and create vitest.config.ts",
+        "Create src/index.test.ts with a basic health check test",
+        "Add .gitignore with node_modules, dist, .env",
+        "Add .env.example with placeholder variables",
+        "Example: `npm run build` succeeds and outputs to dist/",
+        "Example: `npm run test` passes with 1 test",
+        "Negative case: `npm run typecheck` fails if type errors exist"
+      ],
+      "startedAt": "2026-01-21T00:33:32.306615+00:00",
+      "completedAt": "2026-01-21T00:46:46.527578+00:00",
+      "updatedAt": "2026-01-21T00:46:46.527561+00:00"
     },
     {
       "id": "US-002",
-      "title": "Express server with basic routing",
-      "description": "Create the Express.js server entry point in dashboard/server/index.ts. Set up basic middleware (cors, json parsing). Create placeholder route files for projects, runs, and logs endpoints. Server should start on configurable port (default 4242) and serve a health check endpoint.",
-      "acceptanceCriteria": [
-        "Server starts on port 4242 by default",
-        "GET /api/health returns { status: 'ok' }",
-        "CORS is configured for local development",
-        "Route structure matches DASHBOARD_PLAN.md API endpoints",
-        "Server can be started with: node dashboard/server/index.js"
-      ],
+      "title": "Set up project directory structure",
+      "status": "in_progress",
       "dependsOn": [
         "US-001"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T01:14:58.460163+00:00",
-      "completedAt": "2026-01-20T01:20:41.885058+00:00",
-      "updatedAt": "2026-01-20T01:20:41.885045+00:00"
+      "description": "As a developer, I want a well-organized directory structure so that code is easy to navigate and maintain.",
+      "acceptanceCriteria": [
+        "Create src/routes/ directory for Express route handlers",
+        "Create src/services/ directory for business logic",
+        "Create src/middleware/ directory for Express middleware",
+        "Create src/models/ directory for database models",
+        "Create src/utils/ directory for utility functions",
+        "Create src/types/ directory for TypeScript type definitions",
+        "Create src/config/ directory for configuration management",
+        "Create src/config/index.ts that loads environment variables",
+        "Example: All directories exist with .gitkeep or index.ts files",
+        "Negative case: Importing from non-existent path fails typecheck"
+      ],
+      "startedAt": "2026-01-21T00:46:49.002783+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T00:46:49.002795+00:00"
     },
     {
       "id": "US-003",
-      "title": "Data parsers for Ralph files",
-      "description": "Create dashboard/server/services/dataParser.ts with functions to parse all Ralph data files: PRD JSON (.agents/tasks/*.json), activity.log, errors.log, progress.md, guardrails.md, and run metadata files (.ralph/runs/*.md). Each parser should handle malformed data gracefully and return typed objects.",
-      "acceptanceCriteria": [
-        "parsePrd(path) returns typed PRD object with stories array",
-        "parseActivityLog(path) returns array of timestamped events",
-        "parseErrorsLog(path) returns array of error entries",
-        "parseRunMeta(path) returns run metadata object",
-        "parseProgressMd(path) returns structured progress data",
-        "All parsers handle missing/malformed files without crashing",
-        "TypeScript types defined for all parsed data structures"
-      ],
+      "title": "Configure Supabase PostgreSQL connection",
+      "status": "open",
       "dependsOn": [
-        "US-001"
+        "US-002"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T01:20:44.789063+00:00",
-      "completedAt": "2026-01-20T01:26:36.771278+00:00",
-      "updatedAt": "2026-01-20T01:26:36.771259+00:00"
+      "description": "As a developer, I want to connect to Supabase PostgreSQL so that we can persist data.",
+      "acceptanceCriteria": [
+        "Install pg and @types/pg packages: `npm install pg && npm install -D @types/pg`",
+        "Install drizzle-orm and drizzle-kit for type-safe queries: `npm install drizzle-orm && npm install -D drizzle-kit`",
+        "Create src/db/index.ts with database connection pool",
+        "Add DATABASE_URL to .env.example",
+        "Create src/db/schema/ directory for Drizzle schema files",
+        "Create drizzle.config.ts for migrations",
+        "Add npm scripts: db:generate, db:migrate, db:push",
+        "Create a health check query function in src/db/index.ts",
+        "Example: Calling health check returns database server version",
+        "Negative case: Invalid DATABASE_URL throws connection error with clear message"
+      ]
     },
     {
       "id": "US-004",
-      "title": "Project manager service",
-      "description": "Create dashboard/server/services/projectManager.ts to handle project registration, storage, and retrieval. Projects are stored in ~/.ralph/dashboard.json. Each project has an id, path, name, and addedAt timestamp. Implement add, remove, list, and get operations. Validate that registered paths contain .ralph/ directory.",
-      "acceptanceCriteria": [
-        "registerProject(path, name?) adds project to config",
-        "unregisterProject(id) removes project from config",
-        "listProjects() returns all registered projects",
-        "getProject(id) returns single project or null",
-        "Validates path exists and contains .ralph/ directory",
-        "Config persisted to ~/.ralph/dashboard.json",
-        "Auto-generates unique IDs for projects"
-      ],
+      "title": "Create Organization and User database schemas",
+      "status": "open",
       "dependsOn": [
-        "US-001"
+        "US-003"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T01:26:40.056211+00:00",
-      "completedAt": "2026-01-20T01:31:10.788625+00:00",
-      "updatedAt": "2026-01-20T01:31:10.788611+00:00"
+      "description": "As a developer, I want Organization and User tables so that we can support multi-tenancy.",
+      "acceptanceCriteria": [
+        "Create src/db/schema/organizations.ts with Organization table",
+        "Organization fields: id (uuid), name, slug (unique), clerkOrgId (unique), stripeCustomerId, plan (enum), createdAt, updatedAt",
+        "Create src/db/schema/users.ts with User table",
+        "User fields: id (uuid), email (unique), name, clerkUserId (unique), avatarUrl, createdAt, updatedAt",
+        "Create src/db/schema/orgMemberships.ts with OrgMembership table",
+        "OrgMembership fields: id, orgId (FK), userId (FK), role (enum: owner|admin|member), createdAt",
+        "Add appropriate indexes on foreign keys and unique constraints",
+        "Export all schemas from src/db/schema/index.ts",
+        "Generate migration with `npm run db:generate`",
+        "Example: Migration file is created in drizzle/ directory",
+        "Negative case: Duplicate slug insertion throws unique constraint error"
+      ]
     },
     {
       "id": "US-005",
-      "title": "File watcher service with chokidar",
-      "description": "Create dashboard/server/services/fileWatcher.ts using chokidar to watch Ralph project directories. Watch patterns: .agents/tasks/*.json, .ralph/progress.md, .ralph/activity.log, .ralph/errors.log, .ralph/guardrails.md, .ralph/runs/*. Emit events when files change with appropriate debouncing (100ms for logs, 500ms for structural files).",
-      "acceptanceCriteria": [
-        "watchProject(projectId, path) starts watching a project",
-        "unwatchProject(projectId) stops watching",
-        "Emits 'change' events with projectId, fileType, and path",
-        "Debouncing prevents excessive events",
-        "Handles projects being added/removed dynamically",
-        "Gracefully handles watched directories being deleted"
-      ],
+      "title": "Create Project and PRD database schemas",
+      "status": "open",
       "dependsOn": [
         "US-004"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T01:31:13.116725+00:00",
-      "completedAt": "2026-01-20T01:36:10.370964+00:00",
-      "updatedAt": "2026-01-20T01:36:10.370949+00:00"
+      "description": "As a developer, I want Project and PRD tables so that we can store project configurations.",
+      "acceptanceCriteria": [
+        "Create src/db/schema/projects.ts with Project table",
+        "Project fields: id, orgId (FK), name, slug, description, githubRepoUrl, githubInstallationId, defaultBranch, defaultAgent (enum), status (enum), createdAt, updatedAt",
+        "Create src/db/schema/prds.ts with PRD table",
+        "PRD fields: id, projectId (FK), version (integer), content (jsonb), createdAt, updatedAt",
+        "Create src/db/schema/stories.ts with Story table",
+        "Story fields: id, prdId (FK), storyId (string like US-001), title, description, status (enum), dependsOn (text array), acceptanceCriteria (text array), completedAt, createdAt",
+        "Add composite unique constraint on (projectId, slug) for projects",
+        "Generate and apply migration",
+        "Example: Can insert a project with nested PRD and stories",
+        "Negative case: Project without orgId fails foreign key constraint"
+      ]
     },
     {
       "id": "US-006",
-      "title": "WebSocket server for real-time updates",
-      "description": "Create dashboard/server/services/websocketHub.ts to manage WebSocket connections. Integrate with Express server using ws library. Clients can subscribe to specific projects. When file watcher emits changes, broadcast updates to subscribed clients. Implement connection tracking and cleanup.",
-      "acceptanceCriteria": [
-        "WebSocket server runs alongside Express on same port",
-        "Clients can send 'subscribe' message with projectIds",
-        "Clients can send 'unsubscribe' message",
-        "File changes trigger broadcasts to subscribed clients only",
-        "Connection cleanup on disconnect",
-        "Heartbeat/ping to detect stale connections"
-      ],
+      "title": "Create Run and RunLog database schemas",
+      "status": "open",
       "dependsOn": [
         "US-005"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T03:06:56.427440+00:00",
-      "completedAt": "2026-01-20T03:11:20.657147+00:00",
-      "updatedAt": "2026-01-20T03:11:20.657133+00:00"
+      "description": "As a developer, I want Run and RunLog tables so that we can track agent execution.",
+      "acceptanceCriteria": [
+        "Create src/db/schema/runs.ts with Run table",
+        "Run fields: id, projectId (FK), storyId (FK nullable), status (enum: pending|running|success|failed|cancelled), agent (enum), startedAt, completedAt, durationMs, tokensUsed, cost (decimal), commitSha, errorMessage, metadata (jsonb)",
+        "Create src/db/schema/runLogs.ts with RunLog table",
+        "RunLog fields: id, runId (FK), timestamp, type (enum: stdout|stderr|system), content (text)",
+        "Add index on runLogs(runId, timestamp) for efficient log retrieval",
+        "Create src/db/schema/artifacts.ts with Artifact table",
+        "Artifact fields: id, runId (FK), projectId (FK), path, contentType, size, storageUrl, createdAt",
+        "Generate and apply migration",
+        "Example: Can insert a run with multiple log entries",
+        "Negative case: RunLog without valid runId fails"
+      ]
     },
     {
       "id": "US-007",
-      "title": "REST API endpoints for projects",
-      "description": "Implement dashboard/server/routes/projects.ts with full CRUD for projects. GET /api/projects lists all, POST /api/projects registers new, GET /api/projects/:id returns details with parsed PRD data, DELETE /api/projects/:id unregisters. Include computed fields like story counts and status.",
-      "acceptanceCriteria": [
-        "GET /api/projects returns array of projects with status",
-        "POST /api/projects with { path, name? } registers project",
-        "GET /api/projects/:id returns project with parsed PRD",
-        "DELETE /api/projects/:id removes project",
-        "Returns 404 for unknown project IDs",
-        "Returns 400 for invalid paths",
-        "Projects include computed fields: storyCount, doneCount, isRunning"
-      ],
+      "title": "Create GitHub, Webhook, and API Key schemas",
+      "status": "open",
       "dependsOn": [
-        "US-003",
-        "US-004"
+        "US-006"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T01:52:32.820140+00:00",
-      "completedAt": "2026-01-20T01:57:12.208940+00:00",
-      "updatedAt": "2026-01-20T01:57:12.208926+00:00"
+      "description": "As a developer, I want tables for GitHub installations, webhooks, and API keys.",
+      "acceptanceCriteria": [
+        "Create src/db/schema/githubInstallations.ts",
+        "GitHubInstallation fields: id, orgId (FK), installationId (bigint unique), accountLogin, accountType, permissions (jsonb), createdAt",
+        "Create src/db/schema/webhooks.ts",
+        "Webhook fields: id, projectId (FK), url, secret (encrypted), events (text array), active (boolean), createdAt",
+        "Create src/db/schema/webhookDeliveries.ts",
+        "WebhookDelivery fields: id, webhookId (FK), event, payload (jsonb), responseStatus, responseBody, deliveredAt",
+        "Create src/db/schema/apiKeys.ts",
+        "APIKey fields: id, userId (FK), orgId (FK), name, keyHash, lastUsedAt, expiresAt, createdAt",
+        "Generate and apply migration",
+        "Example: Can create API key with hashed value",
+        "Negative case: Duplicate installationId fails unique constraint"
+      ]
     },
     {
       "id": "US-008",
-      "title": "REST API endpoints for runs and logs",
-      "description": "Implement dashboard/server/routes/runs.ts and dashboard/server/routes/logs.ts. Runs endpoint returns parsed run history from .ralph/runs/. Logs endpoints return activity log, errors log, and specific run logs with pagination/streaming support for large files.",
-      "acceptanceCriteria": [
-        "GET /api/projects/:id/runs returns run history array",
-        "GET /api/projects/:id/runs/:runId returns specific run metadata",
-        "GET /api/projects/:id/runs/:runId/log returns run log content",
-        "GET /api/projects/:id/logs/activity returns activity log",
-        "GET /api/projects/:id/logs/errors returns errors log",
-        "Supports ?limit and ?offset for pagination",
-        "Large logs are truncated with indication"
-      ],
+      "title": "Create UsageRecord and AuditLog schemas",
+      "status": "open",
       "dependsOn": [
-        "US-003",
         "US-007"
       ],
-      "status": "done",
-      "updatedAt": "2026-01-20T01:52:30.480553+00:00",
-      "completedAt": "2026-01-20T01:52:30.480570+00:00",
-      "startedAt": "2026-01-20T01:52:30.480573+00:00"
+      "description": "As a developer, I want usage tracking and audit logging tables for billing and SOC 2 compliance.",
+      "acceptanceCriteria": [
+        "Create src/db/schema/usageRecords.ts",
+        "UsageRecord fields: id, orgId (FK), runId (FK), tokensUsed, cost (decimal), recordedAt",
+        "Add index on (orgId, recordedAt) for billing queries",
+        "Create src/db/schema/auditLogs.ts",
+        "AuditLog fields: id, orgId (FK), userId (FK nullable), action (string), resourceType, resourceId, metadata (jsonb), ipAddress, createdAt",
+        "Add index on (orgId, createdAt) for audit queries",
+        "Add index on (resourceType, resourceId) for resource lookups",
+        "Generate and apply migration",
+        "Example: Can insert audit log for user action",
+        "Negative case: AuditLog without orgId fails"
+      ]
     },
     {
       "id": "US-009",
-      "title": "CLI command: ralph dashboard",
-      "description": "Add 'dashboard' command to bin/ralph. Options: --port (default 4242), --host (default localhost), --open (open browser), --projects (comma-separated paths). Starts the Express server, registers specified projects, and optionally opens browser. Auto-register current directory if it's a Ralph project.",
-      "acceptanceCriteria": [
-        "ralph dashboard starts server on port 4242",
-        "ralph dashboard --port 8080 uses custom port",
-        "ralph dashboard --open launches browser",
-        "ralph dashboard --projects /a,/b registers multiple projects",
-        "Auto-registers cwd if .ralph/ exists",
-        "Displays server URL on startup",
-        "Graceful shutdown on SIGINT"
-      ],
+      "title": "Integrate Clerk authentication",
+      "status": "open",
       "dependsOn": [
-        "US-002",
-        "US-006",
-        "US-007",
-        "US-008"
+        "US-004"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T03:11:23.072817+00:00",
-      "completedAt": "2026-01-20T03:17:23.108057+00:00",
-      "updatedAt": "2026-01-20T03:17:23.108043+00:00"
+      "description": "As a developer, I want Clerk authentication integrated so that users can sign up and log in.",
+      "acceptanceCriteria": [
+        "Install @clerk/express: `npm install @clerk/express`",
+        "Add CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY to .env.example",
+        "Create src/middleware/auth.ts with Clerk middleware",
+        "Create src/middleware/requireAuth.ts that validates session and attaches user",
+        "Create src/services/userService.ts with syncUserFromClerk function",
+        "syncUserFromClerk creates/updates local User record from Clerk data",
+        "Create src/routes/auth.ts with POST /api/auth/sync endpoint",
+        "Sync endpoint is called after Clerk login to ensure local user exists",
+        "Example: Valid Clerk session allows access to protected route",
+        "Negative case: Missing/invalid session returns 401 Unauthorized"
+      ]
     },
     {
       "id": "US-010",
-      "title": "Frontend: Vite React app shell",
-      "description": "Set up the React frontend in dashboard/client/. Configure Vite, Tailwind CSS, and basic shadcn/ui setup. Create main App.tsx with React Router for navigation. Set up the basic layout with sidebar and main content area. Configure proxy to backend API in development.",
-      "acceptanceCriteria": [
-        "npm run dev in dashboard/client starts Vite dev server",
-        "Tailwind CSS is configured and working",
-        "shadcn/ui components can be imported",
-        "React Router set up with routes for /, /projects/:id",
-        "Layout component with sidebar placeholder",
-        "Vite proxies /api/* to Express backend",
-        "Basic dark/light mode support via Tailwind"
-      ],
+      "title": "Implement Clerk organization sync",
+      "status": "open",
       "dependsOn": [
-        "US-001"
+        "US-009"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T01:57:14.750564+00:00",
-      "completedAt": "2026-01-20T02:02:51.375788+00:00",
-      "updatedAt": "2026-01-20T02:02:51.375770+00:00"
+      "description": "As a developer, I want Clerk organizations synced to our database so that team features work.",
+      "acceptanceCriteria": [
+        "Create src/services/organizationService.ts",
+        "Implement syncOrgFromClerk function that creates/updates Organization",
+        "Implement syncMembershipFromClerk function that creates/updates OrgMembership",
+        "Create src/routes/organizations.ts with org-related endpoints",
+        "Add POST /api/orgs/sync endpoint to sync org from Clerk",
+        "Add GET /api/orgs endpoint to list user's organizations",
+        "Add GET /api/orgs/:orgId endpoint to get single org",
+        "Middleware extracts active orgId from Clerk session",
+        "Example: Creating org in Clerk and calling sync creates local record",
+        "Negative case: Accessing org user doesn't belong to returns 403"
+      ]
     },
     {
       "id": "US-011",
-      "title": "Frontend: Zustand store and WebSocket hook",
-      "description": "Create dashboard/client/src/stores/projectStore.ts with Zustand for managing projects state. Create useWebSocket hook that connects to backend, handles subscribe/unsubscribe, and updates store on incoming messages. Handle reconnection on disconnect.",
-      "acceptanceCriteria": [
-        "projectStore holds projects array and selectedProjectId",
-        "Actions: setProjects, updateProject, setSelectedProject",
-        "useWebSocket hook connects to ws://localhost:4242",
-        "Hook auto-subscribes to selected project",
-        "Store updates on WebSocket messages",
-        "Reconnection logic with exponential backoff",
-        "Connection status exposed (connected/disconnected)"
-      ],
+      "title": "Create organization context middleware",
+      "status": "open",
       "dependsOn": [
         "US-010"
       ],
-      "status": "done",
-      "startedAt": null,
-      "completedAt": "2026-01-20T14:36:16.448456+00:00",
-      "updatedAt": "2026-01-20T12:19:57.156901+00:00"
+      "description": "As a developer, I want middleware that sets organization context so that all requests are scoped.",
+      "acceptanceCriteria": [
+        "Create src/middleware/orgContext.ts",
+        "Middleware reads orgId from Clerk session or x-org-id header",
+        "Validates user is member of the organization",
+        "Attaches org and membership to request object",
+        "Create src/types/express.d.ts to extend Express Request type",
+        "Request includes user, org, and membership properties",
+        "Example: Request to /api/projects includes org context",
+        "Negative case: Request without valid org context returns 400"
+      ]
     },
     {
       "id": "US-012",
-      "title": "Frontend: API client and data fetching",
-      "description": "Create dashboard/client/src/lib/api.ts with typed functions for all API endpoints. Create custom hooks useProjects(), useProject(id), useRuns(projectId), useLogs(projectId, type) that fetch data and integrate with the store. Handle loading and error states.",
-      "acceptanceCriteria": [
-        "api.getProjects() fetches and returns typed projects",
-        "api.getProject(id) fetches single project with PRD",
-        "api.getRuns(projectId) fetches run history",
-        "api.getLogs(projectId, type) fetches log content",
-        "useProjects() hook with loading/error states",
-        "useProject(id) hook integrates with WebSocket updates",
-        "Error handling with user-friendly messages"
-      ],
+      "title": "Implement Projects CRUD API",
+      "status": "open",
       "dependsOn": [
         "US-011"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T17:07:22.434382+00:00",
-      "completedAt": "2026-01-20T17:25:38.332943+00:00",
-      "updatedAt": "2026-01-20T17:07:22.434393+00:00"
+      "description": "As a user, I want to create and manage projects so that I can organize my work.",
+      "acceptanceCriteria": [
+        "Create src/services/projectService.ts with CRUD operations",
+        "Create src/routes/projects.ts with project endpoints",
+        "GET /api/projects - list projects in org (paginated)",
+        "POST /api/projects - create new project",
+        "GET /api/projects/:id - get project details",
+        "PATCH /api/projects/:id - update project",
+        "DELETE /api/projects/:id - soft delete project",
+        "Validate project slug is unique within org",
+        "Auto-generate slug from name if not provided",
+        "Log all mutations to audit log",
+        "Example: Create project returns full project object with id",
+        "Negative case: Creating project with duplicate slug returns 409"
+      ]
     },
     {
       "id": "US-013",
-      "title": "Frontend: Projects list view",
-      "description": "Create the home page showing all registered projects as cards. Each ProjectCard shows: project name, path, story progress bar, current status (running/idle), current story if running, last activity time. Include 'Add Project' button that opens a dialog to register new project path.",
-      "acceptanceCriteria": [
-        "Home page displays all registered projects",
-        "ProjectCard shows name, path, progress (X/Y stories)",
-        "Status badge shows running (green pulse) or idle (gray)",
-        "Shows current story ID if in_progress",
-        "Add Project button opens AddProjectDialog",
-        "AddProjectDialog accepts path input and registers project",
-        "Empty state shown when no projects registered",
-        "Projects update in real-time via WebSocket"
-      ],
+      "title": "Implement PRD CRUD API",
+      "status": "open",
       "dependsOn": [
         "US-012"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T17:26:37.391989+00:00",
-      "completedAt": "2026-01-20T17:37:18.505350+00:00",
-      "updatedAt": "2026-01-20T17:26:37.392002+00:00"
+      "description": "As a user, I want to manage PRDs so that I can define what agents should build.",
+      "acceptanceCriteria": [
+        "Create src/services/prdService.ts with CRUD operations",
+        "Create src/routes/prds.ts with PRD endpoints",
+        "GET /api/projects/:projectId/prd - get current PRD",
+        "POST /api/projects/:projectId/prd - create/update PRD (increments version)",
+        "GET /api/projects/:projectId/prd/history - list PRD versions",
+        "GET /api/projects/:projectId/prd/:version - get specific version",
+        "Validate PRD JSON structure matches Otto format",
+        "Extract stories from PRD and upsert to stories table",
+        "Example: Uploading valid PRD creates PRD and Story records",
+        "Negative case: Invalid PRD structure returns 400 with validation errors"
+      ]
     },
     {
       "id": "US-014",
-      "title": "Frontend: Project detail layout with tabs",
-      "description": "Create ProjectDetail page at /projects/:id with tabbed interface. Tabs: Overview, Stories, Runs, Logs, Progress, Guardrails. Each tab is a separate component. Header shows project name, status, and quick stats. Back navigation to home.",
-      "acceptanceCriteria": [
-        "ProjectDetail page loads project by ID from URL",
-        "Tab navigation between Overview/Stories/Runs/Logs/Progress/Guardrails",
-        "Active tab persisted in URL (e.g., /projects/123?tab=stories)",
-        "Header shows project name and running/idle status",
-        "Quick stats in header: X/Y stories, Z runs",
-        "Back button returns to projects list",
-        "404 handling for invalid project ID"
-      ],
+      "title": "Implement Stories API",
+      "status": "open",
       "dependsOn": [
         "US-013"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T17:37:44.483001+00:00",
-      "completedAt": "2026-01-20T17:46:15.092654+00:00",
-      "updatedAt": "2026-01-20T17:46:15.092624+00:00"
+      "description": "As a user, I want to view and update story statuses so that I can track progress.",
+      "acceptanceCriteria": [
+        "Create src/services/storyService.ts",
+        "Create src/routes/stories.ts with story endpoints",
+        "GET /api/projects/:projectId/stories - list all stories",
+        "GET /api/projects/:projectId/stories/:storyId - get story detail",
+        "PATCH /api/projects/:projectId/stories/:storyId - update story status",
+        "Support filtering by status (open, done, blocked)",
+        "Include dependency resolution in responses",
+        "Example: Updating story to done sets completedAt timestamp",
+        "Negative case: Setting invalid status returns 400"
+      ]
     },
     {
       "id": "US-015",
-      "title": "Frontend: Overview tab",
-      "description": "Create OverviewTab component showing project summary. Display: total stories by status, quality gates list, recent activity feed (last 10 events), current iteration info if running (story, duration, started time). Use cards/panels for visual organization.",
-      "acceptanceCriteria": [
-        "Story summary: Open (N), In Progress (N), Done (N)",
-        "Quality gates listed from PRD",
-        "Recent activity shows last 10 log entries",
-        "Current iteration panel when running: story ID, title, elapsed time",
-        "Elapsed time updates every second",
-        "Activity feed updates in real-time",
-        "Clean card-based layout with proper spacing"
-      ],
+      "title": "Set up GitHub App integration",
+      "status": "open",
       "dependsOn": [
-        "US-014"
+        "US-011"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T17:46:17.450870+00:00",
-      "completedAt": "2026-01-20T17:54:01.752281+00:00",
-      "updatedAt": "2026-01-20T17:46:17.450881+00:00"
+      "description": "As a developer, I want GitHub App integration so that we can access user repositories securely.",
+      "acceptanceCriteria": [
+        "Install @octokit/rest and @octokit/auth-app: `npm install @octokit/rest @octokit/auth-app`",
+        "Add GITHUB_APP_ID, GITHUB_PRIVATE_KEY, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET to .env.example",
+        "Create src/services/githubService.ts",
+        "Implement getInstallationToken function for repo access",
+        "Implement listInstallationRepos function",
+        "Create src/routes/github.ts with GitHub endpoints",
+        "GET /api/github/install-url - returns GitHub App install URL",
+        "GET /api/github/callback - handles OAuth callback, stores installation",
+        "GET /api/github/repos - lists accessible repos for org",
+        "Example: After installation, can list repos user granted access to",
+        "Negative case: Accessing repo without installation returns 403"
+      ]
     },
     {
       "id": "US-016",
-      "title": "Frontend: Stories kanban board",
-      "description": "Create StoriesTab with kanban board layout. Three columns: Open, In Progress, Done. Story cards show ID, title, dependency info. Cards are color-coded by status. Clicking a card opens StoryDetailModal showing full description, acceptance criteria, and timestamps.",
-      "acceptanceCriteria": [
-        "Three-column kanban: Open | In Progress | Done",
-        "Stories sorted by ID within columns",
-        "StoryCard shows: ID, title, blocked indicator if dependencies not met",
-        "In Progress card shows elapsed time since startedAt",
-        "Done cards show completion time",
-        "Click opens StoryDetailModal with full info",
-        "Modal shows description, acceptance criteria, dates",
-        "Empty column shows placeholder message"
-      ],
-      "dependsOn": [
-        "US-014"
-      ],
-      "status": "done",
-      "startedAt": "2026-01-20T17:59:46.460635+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-20T17:59:46.460648+00:00"
-    },
-    {
-      "id": "US-017",
-      "title": "Frontend: Runs timeline",
-      "description": "Create RunsTab showing run history as a table/timeline. Columns: Run ID, Iteration, Story, Duration, Status, Git commits. Expandable rows show full run details: changed files, commit messages, verification results. Filter by status (all/success/failed). Sort by date.",
-      "acceptanceCriteria": [
-        "Table lists all runs from .ralph/runs/",
-        "Columns: Run ID, Iter, Story, Duration, Status, Commits",
-        "Status shown as badge (success=green, failed=red, running=blue)",
-        "Click row expands to show details",
-        "Details show: changed files list, commit messages, timestamps",
-        "Filter dropdown: All, Success, Failed",
-        "Sorted by date descending (newest first)",
-        "Running iteration shown at top with pulse indicator"
-      ],
-      "dependsOn": [
-        "US-014"
-      ],
-      "status": "done",
-      "startedAt": "2026-01-20T18:08:03.214947+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-20T18:08:03.214956+00:00"
-    },
-    {
-      "id": "US-018",
-      "title": "Frontend: Logs viewer",
-      "description": "Create LogsTab with sub-tabs for Activity, Errors, and Run Logs. Each log view shows timestamped entries with syntax highlighting for code blocks. Include search/filter input. Auto-scroll toggle for following new entries. For run logs, select specific run from dropdown.",
-      "acceptanceCriteria": [
-        "Sub-tabs: Activity | Errors | Run Logs",
-        "Activity shows parsed activity.log entries",
-        "Errors shows parsed errors.log entries",
-        "Run Logs has dropdown to select run, shows that run's .log file",
-        "Search input filters visible entries",
-        "Auto-scroll checkbox (default on for active runs)",
-        "New log entries appear in real-time when auto-scroll enabled",
-        "Timestamps formatted nicely (relative time option)",
-        "Long entries truncated with expand option"
-      ],
-      "dependsOn": [
-        "US-014"
-      ],
-      "status": "done",
-      "startedAt": "2026-01-20T18:18:39.321895+00:00",
-      "completedAt": "2026-01-20T18:28:42.639616+00:00",
-      "updatedAt": "2026-01-20T18:28:42.639602+00:00"
-    },
-    {
-      "id": "US-019",
-      "title": "Frontend: Progress and Guardrails tabs",
-      "description": "Create ProgressTab and GuardrailsTab that render the respective markdown files. Use react-markdown with proper styling. Progress entries should be collapsible by story. Guardrails should highlight Sign headers. Both should update in real-time when files change.",
-      "acceptanceCriteria": [
-        "ProgressTab renders progress.md with proper markdown",
-        "Progress entries collapsible by story section",
-        "Code blocks syntax highlighted",
-        "GuardrailsTab renders guardrails.md",
-        "Sign headers visually distinguished",
-        "Both update when file changes via WebSocket",
-        "Scroll position maintained on updates",
-        "Empty state for missing files"
-      ],
-      "dependsOn": [
-        "US-014"
-      ],
-      "status": "done",
-      "startedAt": "2026-01-20T18:28:45.087905+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-20T18:53:35.487041+00:00"
-    },
-    {
-      "id": "US-020",
-      "title": "Frontend: Metrics panel",
-      "description": "Add MetricsTab or integrate metrics into Overview. Use Recharts to display: stories completion over time (line chart), success rate pie chart, iteration duration bar chart, files changed per run. Compute metrics from run history and PRD data.",
-      "acceptanceCriteria": [
-        "Story completion line chart showing progress over time",
-        "Success/failure pie chart from run statuses",
-        "Iteration duration bar chart (per run)",
-        "Average duration stat displayed",
-        "Total files changed stat",
-        "Charts responsive to container size",
-        "Tooltips on chart hover",
-        "Loading state while computing metrics"
-      ],
+      "title": "Implement repository cloning service",
+      "status": "open",
       "dependsOn": [
         "US-015"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T19:11:36.798950+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-20T19:11:36.798965+00:00"
+      "description": "As a developer, I want to clone repositories so that agents can work on the code.",
+      "acceptanceCriteria": [
+        "Install simple-git: `npm install simple-git`",
+        "Create src/services/gitCloneService.ts",
+        "Implement cloneRepo function that clones to temp directory",
+        "Use installation token for authentication",
+        "Support specifying branch to clone",
+        "Implement cleanupRepo function to remove cloned directory",
+        "Store clone paths in a map for cleanup tracking",
+        "Example: cloneRepo returns path to cloned repository",
+        "Negative case: Cloning non-existent repo throws clear error"
+      ]
+    },
+    {
+      "id": "US-017",
+      "title": "Create Runs API for starting agent execution",
+      "status": "open",
+      "dependsOn": [
+        "US-014",
+        "US-016"
+      ],
+      "description": "As a user, I want to start agent runs so that work gets done automatically.",
+      "acceptanceCriteria": [
+        "Create src/services/runService.ts",
+        "Create src/routes/runs.ts with run endpoints",
+        "POST /api/projects/:projectId/runs - start new run",
+        "Request body includes optional storyId and agent selection",
+        "If no storyId, automatically select next open story",
+        "Create Run record with status=pending",
+        "Return run ID immediately (execution is async)",
+        "GET /api/projects/:projectId/runs - list runs (paginated)",
+        "GET /api/projects/:projectId/runs/:runId - get run details",
+        "Example: Starting run returns run object with pending status",
+        "Negative case: Starting run with no open stories returns 400"
+      ]
+    },
+    {
+      "id": "US-018",
+      "title": "Implement run execution queue with BullMQ",
+      "status": "open",
+      "dependsOn": [
+        "US-017"
+      ],
+      "description": "As a developer, I want a job queue so that runs are processed reliably.",
+      "acceptanceCriteria": [
+        "Install bullmq and ioredis: `npm install bullmq ioredis`",
+        "Add REDIS_URL to .env.example",
+        "Create src/queues/runQueue.ts with run processing queue",
+        "Create src/workers/runWorker.ts with job processor",
+        "Queue job when run is created via API",
+        "Worker updates run status to 'running' when picked up",
+        "Implement job retry logic for transient failures",
+        "Add job progress tracking",
+        "Example: Created run gets picked up by worker within 5 seconds",
+        "Negative case: Worker crash doesn't lose the job (BullMQ retries)"
+      ]
+    },
+    {
+      "id": "US-019",
+      "title": "Implement Kubernetes pod execution",
+      "status": "open",
+      "dependsOn": [
+        "US-018"
+      ],
+      "description": "As a developer, I want to run agents in Kubernetes pods so that execution is isolated.",
+      "acceptanceCriteria": [
+        "Install @kubernetes/client-node: `npm install @kubernetes/client-node`",
+        "Add KUBECONFIG or in-cluster config support",
+        "Create src/services/k8sService.ts",
+        "Implement createRunPod function that creates isolated pod",
+        "Pod includes: cloned repo volume, agent CLI, resource limits",
+        "Implement getPodStatus function",
+        "Implement getPodLogs function for streaming logs",
+        "Implement deletePod function for cleanup",
+        "Pod uses namespace per org for isolation",
+        "Example: Creating pod returns pod name for tracking",
+        "Negative case: Pod creation failure updates run to failed status"
+      ]
+    },
+    {
+      "id": "US-020",
+      "title": "Create agent execution container images",
+      "status": "open",
+      "dependsOn": [
+        "US-019"
+      ],
+      "description": "As a developer, I want container images with agent CLIs so that pods can execute agents.",
+      "acceptanceCriteria": [
+        "Create docker/agent-runner/Dockerfile",
+        "Base image includes: Node.js 20, Python 3, git, common build tools",
+        "Install Claude CLI (claude-cli npm package)",
+        "Install OpenAI CLI or SDK for Codex",
+        "Create entrypoint script that runs agent with provided prompt",
+        "Support environment variables for API keys",
+        "Output logs to stdout/stderr for capture",
+        "Create docker/agent-runner/entrypoint.sh",
+        "Document image build process in README",
+        "Example: Container can run `claude --version` successfully",
+        "Negative case: Missing API key env var fails with clear error"
+      ]
     },
     {
       "id": "US-021",
-      "title": "Build system for production bundle",
-      "description": "Create build script that: 1) Compiles server TypeScript, 2) Builds client with Vite, 3) Copies client dist to server's static folder. Update package.json scripts. Server should serve static files from bundled client in production. Ensure bundle is included in npm package.",
-      "acceptanceCriteria": [
-        "npm run build:dashboard compiles server and client",
-        "Server serves /dashboard/* from bundled client files",
-        "Client build outputs to dashboard/server/public/",
-        "Production build works without Vite dev server",
-        "package.json files field includes dashboard build",
-        "Build completes without errors",
-        "Bundle size reasonable (< 500KB gzipped for client)"
-      ],
+      "title": "Implement prompt generation for runs",
+      "status": "open",
       "dependsOn": [
-        "US-009",
-        "US-010"
+        "US-020"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T19:34:12.928190+00:00",
-      "completedAt": "2026-01-20T19:40:08.176758+00:00",
-      "updatedAt": "2026-01-20T19:40:08.176744+00:00"
+      "description": "As a developer, I want prompts generated from PRD and story so that agents know what to do.",
+      "acceptanceCriteria": [
+        "Create src/services/promptService.ts",
+        "Port PROMPT_build.md template from Otto open-source",
+        "Implement generatePrompt function",
+        "Include: project context, current story, acceptance criteria",
+        "Include: quality gates that must pass",
+        "Include: recent progress from previous runs",
+        "Include: guardrails/lessons learned",
+        "Store generated prompt in run metadata",
+        "Example: Generated prompt includes all story acceptance criteria",
+        "Negative case: Missing story data throws validation error"
+      ]
     },
     {
       "id": "US-022",
-      "title": "Polish: Error handling and loading states",
-      "description": "Add comprehensive error handling throughout the app. Loading skeletons for all data-fetching components. Error boundaries for React components. Toast notifications for actions (project added, connection lost, etc). Graceful degradation when WebSocket disconnects.",
-      "acceptanceCriteria": [
-        "Loading skeletons for ProjectCard, StoryBoard, RunsTable",
-        "Error boundary catches React errors",
-        "Toast notifications for user actions",
-        "Connection status indicator in header",
-        "Reconnection toast when WebSocket reconnects",
-        "API errors shown as user-friendly messages",
-        "Empty states styled consistently"
-      ],
+      "title": "Implement run log streaming to database",
+      "status": "open",
       "dependsOn": [
-        "US-013",
-        "US-014",
-        "US-015",
-        "US-016",
-        "US-017",
-        "US-018",
-        "US-019",
-        "US-020"
+        "US-021"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T19:40:10.527037+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-20T19:40:10.527046+00:00"
+      "description": "As a developer, I want pod logs streamed to database so that users can view them.",
+      "acceptanceCriteria": [
+        "Extend src/services/k8sService.ts with log streaming",
+        "Implement streamPodLogs that returns async iterator",
+        "Create src/services/runLogService.ts",
+        "Implement appendLog function that batches inserts",
+        "Parse stdout/stderr and classify log type",
+        "Store logs with accurate timestamps",
+        "Implement getRunLogs with pagination",
+        "Handle log rotation for long-running pods",
+        "Example: Logs appear in database within 1 second of emission",
+        "Negative case: Pod termination flushes remaining logs"
+      ]
     },
     {
       "id": "US-023",
-      "title": "Testing and documentation",
-      "description": "Add tests for critical functionality: data parsers, project manager, API endpoints. Update README.md with dashboard documentation: installation, usage, screenshots placeholder. Add --help text for ralph dashboard command.",
-      "acceptanceCriteria": [
-        "Unit tests for all data parsers",
-        "Unit tests for projectManager service",
-        "Integration tests for API endpoints",
-        "Tests pass with npm test",
-        "README includes Dashboard section with usage",
-        "ralph dashboard --help shows all options",
-        "JSDoc comments on public functions"
-      ],
+      "title": "Implement run completion and git commit",
+      "status": "open",
       "dependsOn": [
-        "US-021",
         "US-022"
       ],
-      "status": "done",
-      "startedAt": "2026-01-20T19:57:25.431795+00:00",
-      "completedAt": "2026-01-20T20:06:45.936486+00:00",
-      "updatedAt": "2026-01-20T20:06:45.936468+00:00"
+      "description": "As a developer, I want successful runs to commit changes so that work is preserved.",
+      "acceptanceCriteria": [
+        "Extend src/workers/runWorker.ts with completion logic",
+        "On agent success: stage all changes with git add",
+        "Create commit with conventional message format",
+        "Push commit to GitHub using installation token",
+        "Update run record with commitSha and success status",
+        "Update story status to done",
+        "On agent failure: rollback changes with git checkout/clean",
+        "Update run record with failed status and error",
+        "Clean up pod and cloned repo",
+        "Example: Successful run has commitSha populated",
+        "Negative case: Git push failure marks run as failed"
+      ]
+    },
+    {
+      "id": "US-024",
+      "title": "Set up WebSocket server for real-time updates",
+      "status": "open",
+      "dependsOn": [
+        "US-003"
+      ],
+      "description": "As a developer, I want WebSocket support so that clients get real-time updates.",
+      "acceptanceCriteria": [
+        "Install ws: `npm install ws && npm install -D @types/ws`",
+        "Create src/websocket/index.ts with WebSocket server",
+        "Attach to existing Express HTTP server",
+        "Implement connection authentication using Clerk token",
+        "Create room/channel system for org and project scopes",
+        "Implement broadcast function for sending to room members",
+        "Handle connection heartbeat and cleanup",
+        "Example: Client can connect with valid token and join project room",
+        "Negative case: Connection without valid token is rejected"
+      ]
+    },
+    {
+      "id": "US-025",
+      "title": "Implement real-time run log streaming via WebSocket",
+      "status": "open",
+      "dependsOn": [
+        "US-024",
+        "US-022"
+      ],
+      "description": "As a user, I want to see run logs in real-time so that I can monitor progress.",
+      "acceptanceCriteria": [
+        "Create src/websocket/handlers/runLogs.ts",
+        "Implement subscribeToRun message handler",
+        "Client sends: { type: 'subscribe', runId: '...' }",
+        "Server streams new log entries as they're inserted",
+        "Use database NOTIFY/LISTEN or poll for new logs",
+        "Include log type and timestamp in messages",
+        "Implement unsubscribe when client leaves",
+        "Rate limit log messages to prevent flooding",
+        "Example: New log entries appear on client within 500ms",
+        "Negative case: Subscribing to run in different org returns error"
+      ]
+    },
+    {
+      "id": "US-026",
+      "title": "Set up React frontend with Vite and TypeScript",
+      "status": "open",
+      "dependsOn": [
+        "US-001"
+      ],
+      "description": "As a developer, I want a React frontend so that users have a web interface.",
+      "acceptanceCriteria": [
+        "Create client/ directory for frontend",
+        "Initialize with: `npm create vite@latest client -- --template react-ts`",
+        "Install Tailwind CSS and configure",
+        "Install shadcn/ui and initialize with `npx shadcn@latest init`",
+        "Configure path aliases in tsconfig.json",
+        "Set up proxy to backend in vite.config.ts for development",
+        "Create client/src/main.tsx entry point",
+        "Create client/src/App.tsx with router placeholder",
+        "Add scripts to root package.json: client:dev, client:build",
+        "Example: `npm run client:dev` starts Vite dev server",
+        "Negative case: TypeScript errors in client fail the build"
+      ]
+    },
+    {
+      "id": "US-027",
+      "title": "Integrate Clerk authentication in frontend",
+      "status": "open",
+      "dependsOn": [
+        "US-026",
+        "US-009"
+      ],
+      "description": "As a user, I want to sign in via the web interface so that I can access my account.",
+      "acceptanceCriteria": [
+        "Install @clerk/clerk-react in client: `npm install @clerk/clerk-react`",
+        "Create client/src/providers/ClerkProvider.tsx",
+        "Add VITE_CLERK_PUBLISHABLE_KEY to client .env",
+        "Create client/src/pages/LoginPage.tsx with Clerk SignIn component",
+        "Create client/src/pages/SignupPage.tsx with Clerk SignUp component",
+        "Create client/src/components/UserButton.tsx for profile menu",
+        "Set up protected routes using Clerk's SignedIn/SignedOut",
+        "After login, call /api/auth/sync to create local user",
+        "Example: User can sign up, sign in, and see profile menu",
+        "Negative case: Unauthenticated user is redirected to login"
+      ]
+    },
+    {
+      "id": "US-028",
+      "title": "Implement organization switcher in frontend",
+      "status": "open",
+      "dependsOn": [
+        "US-027",
+        "US-010"
+      ],
+      "description": "As a user, I want to switch between organizations so that I can access different teams.",
+      "acceptanceCriteria": [
+        "Install Clerk's OrganizationSwitcher component",
+        "Create client/src/components/OrgSwitcher.tsx",
+        "Display current org name in header",
+        "Allow creating new organization",
+        "On org switch, sync org to backend via /api/orgs/sync",
+        "Store active orgId in app state",
+        "Include orgId in API requests via header",
+        "Example: Switching org updates project list to new org's projects",
+        "Negative case: User with no orgs sees prompt to create one"
+      ]
+    },
+    {
+      "id": "US-029",
+      "title": "Create main app layout and navigation",
+      "status": "open",
+      "dependsOn": [
+        "US-028"
+      ],
+      "description": "As a user, I want consistent navigation so that I can move around the app easily.",
+      "acceptanceCriteria": [
+        "Create client/src/layouts/AppLayout.tsx",
+        "Include sidebar with navigation links",
+        "Navigation items: Dashboard, Projects, Team, Billing, Settings",
+        "Include header with org switcher and user button",
+        "Support collapsible sidebar for more space",
+        "Add dark mode toggle using shadcn/ui theme",
+        "Create client/src/layouts/PublicLayout.tsx for login/signup",
+        "Example: Clicking nav item navigates to correct page",
+        "Negative case: Layout renders correctly at various viewport sizes"
+      ]
+    },
+    {
+      "id": "US-030",
+      "title": "Implement Dashboard page",
+      "status": "open",
+      "dependsOn": [
+        "US-029"
+      ],
+      "description": "As a user, I want a dashboard so that I can see an overview of my organization's activity.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/DashboardPage.tsx",
+        "Show total projects count card",
+        "Show recent runs with status indicators",
+        "Show story completion stats (open/done/blocked)",
+        "Show recent activity feed",
+        "Include quick action buttons (new project, view runs)",
+        "Use skeleton loading states while data fetches",
+        "Example: Dashboard shows accurate counts matching database",
+        "Negative case: Empty org shows onboarding prompt"
+      ]
+    },
+    {
+      "id": "US-031",
+      "title": "Implement Projects list page",
+      "status": "open",
+      "dependsOn": [
+        "US-030",
+        "US-012"
+      ],
+      "description": "As a user, I want to see all my projects so that I can select one to work on.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/ProjectsPage.tsx",
+        "Fetch projects from /api/projects",
+        "Display as cards with name, description, story progress",
+        "Include search/filter by name",
+        "Include sort by name or last updated",
+        "Show 'New Project' button that navigates to create page",
+        "Paginate if more than 12 projects",
+        "Example: Projects display with accurate story counts",
+        "Negative case: No projects shows empty state with CTA"
+      ]
+    },
+    {
+      "id": "US-032",
+      "title": "Implement New Project wizard",
+      "status": "open",
+      "dependsOn": [
+        "US-031",
+        "US-015"
+      ],
+      "description": "As a user, I want to create projects via a wizard so that setup is guided.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/NewProjectPage.tsx",
+        "Step 1: Enter project name and description",
+        "Step 2: Connect GitHub repo (list from /api/github/repos)",
+        "Step 3: Select default branch and agent",
+        "Step 4: Optionally upload initial PRD",
+        "Show progress indicator for wizard steps",
+        "Validate each step before proceeding",
+        "On complete, POST to /api/projects and navigate to project",
+        "Example: Completing wizard creates project and shows it",
+        "Negative case: No GitHub connection shows install prompt"
+      ]
+    },
+    {
+      "id": "US-033",
+      "title": "Implement Project detail page with tabs",
+      "status": "open",
+      "dependsOn": [
+        "US-032"
+      ],
+      "description": "As a user, I want to see project details so that I can manage it effectively.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/ProjectPage.tsx",
+        "Include tabs: Overview, PRD, Stories, Runs, Files, Settings",
+        "Overview tab shows project stats and recent activity",
+        "Include 'Start Run' button in header",
+        "Show current story being worked on if run is active",
+        "Display GitHub repo link",
+        "Use URL params to persist active tab",
+        "Example: Navigating to /projects/:id shows overview tab",
+        "Negative case: Invalid project ID shows 404 page"
+      ]
+    },
+    {
+      "id": "US-034",
+      "title": "Implement PRD editor tab",
+      "status": "open",
+      "dependsOn": [
+        "US-033",
+        "US-013"
+      ],
+      "description": "As a user, I want to edit my PRD so that I can define what agents should build.",
+      "acceptanceCriteria": [
+        "Create client/src/components/PRDEditor.tsx",
+        "Display current PRD as formatted JSON",
+        "Include 'Edit' button that enables editing mode",
+        "Use Monaco editor for JSON editing",
+        "Validate JSON structure on save",
+        "Show validation errors inline",
+        "Display version history with ability to view past versions",
+        "Auto-save draft to localStorage",
+        "Example: Saving valid PRD updates version number",
+        "Negative case: Invalid JSON shows error and prevents save"
+      ]
+    },
+    {
+      "id": "US-035",
+      "title": "Implement Stories Kanban board",
+      "status": "open",
+      "dependsOn": [
+        "US-033",
+        "US-014"
+      ],
+      "description": "As a user, I want a Kanban view of stories so that I can track progress visually.",
+      "acceptanceCriteria": [
+        "Create client/src/components/StoriesKanban.tsx",
+        "Three columns: Open, In Progress, Done (+ Blocked indicator)",
+        "Display story cards with ID, title, and dependencies",
+        "Click card to open detail modal",
+        "Modal shows full description and acceptance criteria",
+        "Show which stories are blocked by dependencies",
+        "Highlight currently running story",
+        "Example: Stories appear in correct columns based on status",
+        "Negative case: Story with unmet dependencies shows warning"
+      ]
+    },
+    {
+      "id": "US-036",
+      "title": "Implement Runs list and detail pages",
+      "status": "open",
+      "dependsOn": [
+        "US-033",
+        "US-017"
+      ],
+      "description": "As a user, I want to see run history so that I can track what agents have done.",
+      "acceptanceCriteria": [
+        "Create client/src/components/RunsList.tsx",
+        "Display runs as timeline with status badges",
+        "Show: run ID, story, agent, duration, status, commit link",
+        "Filter by status (all, success, failed, running)",
+        "Click run to navigate to detail view",
+        "Create client/src/pages/RunDetailPage.tsx",
+        "Show run metadata and logs (non-realtime initially)",
+        "Include link to GitHub commit if successful",
+        "Example: Run list shows all runs with correct statuses",
+        "Negative case: Empty runs shows prompt to start first run"
+      ]
+    },
+    {
+      "id": "US-037",
+      "title": "Implement terminal emulator for live run viewing",
+      "status": "open",
+      "dependsOn": [
+        "US-036",
+        "US-025"
+      ],
+      "description": "As a user, I want a terminal view so that I can watch agents work in real-time.",
+      "acceptanceCriteria": [
+        "Install xterm and xterm-addon-fit: `npm install xterm xterm-addon-fit`",
+        "Create client/src/components/Terminal.tsx",
+        "Initialize xterm with WebGL renderer for performance",
+        "Connect to WebSocket for real-time log streaming",
+        "Subscribe to run logs when viewing run detail",
+        "Display stdout in white, stderr in red, system in yellow",
+        "Support auto-scroll with pause on user scroll",
+        "Include fullscreen toggle button",
+        "Show connection status indicator",
+        "Example: Logs appear in terminal as agent runs",
+        "Negative case: WebSocket disconnect shows reconnecting status"
+      ]
+    },
+    {
+      "id": "US-038",
+      "title": "Implement file browser for project artifacts",
+      "status": "open",
+      "dependsOn": [
+        "US-033"
+      ],
+      "description": "As a user, I want to browse project files so that I can see what agents created.",
+      "acceptanceCriteria": [
+        "Create client/src/components/FileBrowser.tsx",
+        "Fetch file tree from /api/projects/:id/files endpoint",
+        "Display as expandable tree view",
+        "Click file to preview contents",
+        "Support syntax highlighting for code files",
+        "Support image preview for image files",
+        "Show file size and last modified",
+        "Create backend GET /api/projects/:id/files endpoint",
+        "Example: Can browse and preview project source files",
+        "Negative case: Binary files show download option instead"
+      ]
+    },
+    {
+      "id": "US-039",
+      "title": "Implement Team Management page",
+      "status": "open",
+      "dependsOn": [
+        "US-029",
+        "US-010"
+      ],
+      "description": "As an org admin, I want to manage team members so that I can control access.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/TeamPage.tsx",
+        "List all organization members with roles",
+        "Include 'Invite Member' button for admins/owners",
+        "Use Clerk's invitation system for invites",
+        "Allow changing member roles (admin/member)",
+        "Allow removing members (with confirmation)",
+        "Show pending invitations with resend/revoke options",
+        "Sync membership changes to backend",
+        "Example: Inviting user sends email and shows pending status",
+        "Negative case: Non-admin cannot see invite button"
+      ]
+    },
+    {
+      "id": "US-040",
+      "title": "Implement Audit Log page",
+      "status": "open",
+      "dependsOn": [
+        "US-039",
+        "US-008"
+      ],
+      "description": "As an org admin, I want to view audit logs so that I can track all actions for compliance.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/AuditLogPage.tsx",
+        "Create GET /api/orgs/:orgId/audit-log endpoint",
+        "Display logs in table with: timestamp, user, action, resource, IP",
+        "Support filtering by date range",
+        "Support filtering by user",
+        "Support filtering by action type",
+        "Support filtering by resource type",
+        "Paginate results (50 per page)",
+        "Include export to CSV button",
+        "Example: All user actions appear in audit log",
+        "Negative case: Non-admin gets 403 on audit log endpoint"
+      ]
+    },
+    {
+      "id": "US-041",
+      "title": "Integrate Stripe for billing",
+      "status": "open",
+      "dependsOn": [
+        "US-010"
+      ],
+      "description": "As a developer, I want Stripe integration so that we can charge customers.",
+      "acceptanceCriteria": [
+        "Install stripe: `npm install stripe`",
+        "Add STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET to .env.example",
+        "Create src/services/stripeService.ts",
+        "Implement createCustomer function (called on org creation)",
+        "Implement createCheckoutSession for adding payment method",
+        "Implement createUsageRecord for metered billing",
+        "Create src/routes/stripe.ts with endpoints",
+        "POST /api/stripe/checkout - create checkout session",
+        "POST /api/stripe/webhook - handle Stripe webhooks",
+        "Store stripeCustomerId on Organization record",
+        "Example: Creating org also creates Stripe customer",
+        "Negative case: Stripe API error returns 500 with message"
+      ]
+    },
+    {
+      "id": "US-042",
+      "title": "Implement usage tracking and metered billing",
+      "status": "open",
+      "dependsOn": [
+        "US-041",
+        "US-023"
+      ],
+      "description": "As a developer, I want usage tracked so that we can bill customers accurately.",
+      "acceptanceCriteria": [
+        "Create src/services/usageService.ts",
+        "Record usage after each run completion",
+        "Track: tokens used, estimated cost",
+        "Implement reportUsageToStripe function",
+        "Call Stripe's usage record API with metered data",
+        "Aggregate usage by org for billing period",
+        "Store detailed usage in UsageRecord table",
+        "Create GET /api/orgs/:orgId/usage endpoint",
+        "Example: Completed run creates usage record and reports to Stripe",
+        "Negative case: Failed run still tracks partial token usage"
+      ]
+    },
+    {
+      "id": "US-043",
+      "title": "Implement Billing page in frontend",
+      "status": "open",
+      "dependsOn": [
+        "US-042"
+      ],
+      "description": "As an org admin, I want a billing page so that I can manage payments and view usage.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/BillingPage.tsx",
+        "Show current billing period usage",
+        "Display usage breakdown: runs, tokens, cost",
+        "Show payment method on file (masked)",
+        "Include 'Update Payment Method' button using Stripe checkout",
+        "List past invoices with download links",
+        "Show next billing date",
+        "Display usage chart over time",
+        "Example: Usage updates after each run completes",
+        "Negative case: No payment method shows setup prompt"
+      ]
+    },
+    {
+      "id": "US-044",
+      "title": "Implement API Keys management",
+      "status": "open",
+      "dependsOn": [
+        "US-011"
+      ],
+      "description": "As a user, I want API keys so that I can authenticate CLI and integrations.",
+      "acceptanceCriteria": [
+        "Create src/services/apiKeyService.ts",
+        "Implement createApiKey that generates secure token",
+        "Store only hash of key in database (show full key once)",
+        "Implement validateApiKey for authentication",
+        "Create src/routes/apiKeys.ts with endpoints",
+        "GET /api/api-keys - list user's API keys",
+        "POST /api/api-keys - create new key",
+        "DELETE /api/api-keys/:id - revoke key",
+        "Create src/middleware/apiKeyAuth.ts for API key authentication",
+        "Support both Clerk session and API key auth",
+        "Example: Creating key returns full key, listing shows masked",
+        "Negative case: Revoked key returns 401"
+      ]
+    },
+    {
+      "id": "US-045",
+      "title": "Implement User Settings page",
+      "status": "open",
+      "dependsOn": [
+        "US-044"
+      ],
+      "description": "As a user, I want a settings page so that I can manage my account and API keys.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/SettingsPage.tsx",
+        "Include tabs: Profile, API Keys, Preferences",
+        "Profile tab: show Clerk UserProfile component",
+        "API Keys tab: list, create, revoke API keys",
+        "Show key only once on creation with copy button",
+        "Preferences tab: dark mode, notification settings",
+        "Store preferences in localStorage and user metadata",
+        "Example: Creating API key shows it once for copying",
+        "Negative case: Revoking last key shows warning"
+      ]
+    },
+    {
+      "id": "US-046",
+      "title": "Implement Webhooks management",
+      "status": "open",
+      "dependsOn": [
+        "US-012"
+      ],
+      "description": "As a user, I want to configure webhooks so that I get notified of events.",
+      "acceptanceCriteria": [
+        "Create src/services/webhookService.ts",
+        "Implement createWebhook, updateWebhook, deleteWebhook",
+        "Implement deliverWebhook that POSTs to URL with signature",
+        "Generate webhook secret for signature verification",
+        "Create src/routes/webhooks.ts with CRUD endpoints",
+        "Support events: run.started, run.completed, run.failed, story.completed",
+        "Log all deliveries in WebhookDelivery table",
+        "Retry failed deliveries with exponential backoff",
+        "Example: Run completion triggers webhook delivery",
+        "Negative case: Invalid URL returns 400 on create"
+      ]
+    },
+    {
+      "id": "US-047",
+      "title": "Implement Project Settings page with webhooks",
+      "status": "open",
+      "dependsOn": [
+        "US-046"
+      ],
+      "description": "As a user, I want project settings so that I can configure webhooks and other options.",
+      "acceptanceCriteria": [
+        "Create client/src/components/ProjectSettings.tsx",
+        "Include tabs: General, Webhooks, Danger Zone",
+        "General: edit name, description, default agent",
+        "Webhooks: list, add, edit, delete webhooks",
+        "Show webhook delivery history with status",
+        "Include 'Test Webhook' button that sends test payload",
+        "Danger Zone: delete project (with confirmation)",
+        "Example: Adding webhook shows it in list",
+        "Negative case: Deleting project requires typing name to confirm"
+      ]
+    },
+    {
+      "id": "US-048",
+      "title": "Create CLI package structure",
+      "status": "open",
+      "dependsOn": [
+        "US-001"
+      ],
+      "description": "As a developer, I want a CLI package so that users can interact with Otto Cloud from terminal.",
+      "acceptanceCriteria": [
+        "Create cli/ directory for CLI package",
+        "Initialize with package.json for @otto-cloud/cli",
+        "Set up TypeScript configuration",
+        "Install commander for CLI parsing: `npm install commander`",
+        "Install chalk for colored output: `npm install chalk`",
+        "Create cli/src/index.ts as entry point",
+        "Create cli/bin/otto-cloud with shebang",
+        "Add commands: login, logout, projects, runs, help",
+        "Set up build to output to cli/dist",
+        "Example: `npx @otto-cloud/cli --help` shows available commands",
+        "Negative case: Unknown command shows help with error"
+      ]
+    },
+    {
+      "id": "US-049",
+      "title": "Implement CLI authentication with device flow",
+      "status": "open",
+      "dependsOn": [
+        "US-048",
+        "US-044"
+      ],
+      "description": "As a CLI user, I want to authenticate so that I can access my account.",
+      "acceptanceCriteria": [
+        "Create cli/src/commands/login.ts",
+        "Implement device flow: CLI shows URL and code, user visits browser",
+        "Create backend POST /api/auth/device/code endpoint",
+        "Create backend POST /api/auth/device/token endpoint (polls for completion)",
+        "Store token in ~/.otto-cloud/config.json",
+        "Create cli/src/commands/logout.ts that clears stored token",
+        "Create cli/src/utils/auth.ts for token management",
+        "Support --api-key flag as alternative to device flow",
+        "Example: `otto-cloud login` opens browser and completes auth",
+        "Negative case: Expired device code shows error with retry option"
+      ]
+    },
+    {
+      "id": "US-050",
+      "title": "Implement CLI project commands",
+      "status": "open",
+      "dependsOn": [
+        "US-049"
+      ],
+      "description": "As a CLI user, I want to manage projects so that I can work from terminal.",
+      "acceptanceCriteria": [
+        "Create cli/src/commands/projects.ts",
+        "Implement `otto-cloud projects list` - show all projects",
+        "Implement `otto-cloud projects create` - interactive project creation",
+        "Implement `otto-cloud projects link` - link current directory to project",
+        "Store project link in local .otto-cloud.json",
+        "Implement `otto-cloud projects show [id]` - show project details",
+        "Format output as table with colors",
+        "Support --json flag for machine-readable output",
+        "Example: `otto-cloud projects list` shows projects table",
+        "Negative case: Not authenticated shows login prompt"
+      ]
+    },
+    {
+      "id": "US-051",
+      "title": "Implement CLI run commands",
+      "status": "open",
+      "dependsOn": [
+        "US-050"
+      ],
+      "description": "As a CLI user, I want to start and monitor runs so that I can use agents from terminal.",
+      "acceptanceCriteria": [
+        "Create cli/src/commands/runs.ts",
+        "Implement `otto-cloud runs start` - start new run",
+        "Support --story flag to specify story",
+        "Support --agent flag to specify agent (claude/openai)",
+        "Implement `otto-cloud runs list` - show recent runs",
+        "Implement `otto-cloud runs logs [runId]` - stream run logs",
+        "Implement `otto-cloud runs watch [runId]` - live terminal view",
+        "Connect to WebSocket for real-time updates",
+        "Show progress spinner while run is executing",
+        "Example: `otto-cloud runs start` begins run and shows live output",
+        "Negative case: Run failure shows error and non-zero exit code"
+      ]
+    },
+    {
+      "id": "US-052",
+      "title": "Create API documentation page",
+      "status": "open",
+      "dependsOn": [
+        "US-029"
+      ],
+      "description": "As a developer, I want API docs so that I can integrate with Otto Cloud.",
+      "acceptanceCriteria": [
+        "Install swagger-ui-express: `npm install swagger-ui-express`",
+        "Create src/docs/openapi.yaml with API specification",
+        "Document all public endpoints",
+        "Include authentication section",
+        "Include request/response examples",
+        "Mount Swagger UI at /api/docs",
+        "Create client/src/pages/DocsPage.tsx that embeds docs",
+        "Include code examples for common operations",
+        "Add webhook events documentation",
+        "Example: /api/docs shows interactive API explorer",
+        "Negative case: Unauthenticated requests show auth requirement"
+      ]
+    },
+    {
+      "id": "US-053",
+      "title": "Implement web browsing capability for agents",
+      "status": "open",
+      "dependsOn": [
+        "US-020"
+      ],
+      "description": "As a user, I want agents to browse the web so that they can research and find information.",
+      "acceptanceCriteria": [
+        "Install puppeteer in agent container: update Dockerfile",
+        "Create agent skill for web browsing",
+        "Implement URL fetching with JavaScript rendering",
+        "Implement screenshot capture",
+        "Implement text extraction from pages",
+        "Sandbox browsing (no access to internal network)",
+        "Set reasonable timeouts (30s per page)",
+        "Log all URLs accessed for audit",
+        "Example: Agent can fetch and read documentation pages",
+        "Negative case: Attempting to access internal URLs fails"
+      ]
+    },
+    {
+      "id": "US-054",
+      "title": "Implement artifact storage with S3-compatible storage",
+      "status": "open",
+      "dependsOn": [
+        "US-006"
+      ],
+      "description": "As a developer, I want artifact storage so that files created by agents are preserved.",
+      "acceptanceCriteria": [
+        "Install @aws-sdk/client-s3: `npm install @aws-sdk/client-s3`",
+        "Add S3_BUCKET, S3_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY to .env.example",
+        "Create src/services/storageService.ts",
+        "Implement uploadArtifact function",
+        "Implement getArtifactUrl function (presigned URLs)",
+        "Implement deleteArtifact function",
+        "Organize artifacts by org/project/run path",
+        "Upload artifacts after run completion",
+        "Create GET /api/projects/:id/artifacts endpoint",
+        "Example: Run artifacts are accessible via presigned URLs",
+        "Negative case: Accessing artifact from different org returns 403"
+      ]
+    },
+    {
+      "id": "US-055",
+      "title": "Implement landing page",
+      "status": "open",
+      "dependsOn": [
+        "US-026"
+      ],
+      "description": "As a visitor, I want a landing page so that I can learn about Otto Cloud.",
+      "acceptanceCriteria": [
+        "Create client/src/pages/LandingPage.tsx",
+        "Hero section with value proposition and CTA",
+        "Features section highlighting key capabilities",
+        "How it works section with visual flow",
+        "Pricing section (usage-based model)",
+        "FAQ section",
+        "Footer with links",
+        "Responsive design for all screen sizes",
+        "Include signup/login buttons in header",
+        "Example: Landing page loads without authentication",
+        "Negative case: Authenticated users redirected to dashboard"
+      ]
+    },
+    {
+      "id": "US-056",
+      "title": "Add comprehensive error handling and logging",
+      "status": "open",
+      "dependsOn": [
+        "US-002"
+      ],
+      "description": "As a developer, I want proper error handling so that issues are debuggable.",
+      "acceptanceCriteria": [
+        "Install winston for logging: `npm install winston`",
+        "Create src/utils/logger.ts with Winston configuration",
+        "Log to console in development, JSON in production",
+        "Create src/middleware/errorHandler.ts",
+        "Catch all unhandled errors and format response",
+        "Never expose internal errors to clients",
+        "Include request ID in all logs for tracing",
+        "Create custom error classes (NotFoundError, ValidationError, etc.)",
+        "Add request logging middleware",
+        "Example: API error returns formatted JSON with request ID",
+        "Negative case: Unhandled error logs stack trace but returns generic message"
+      ]
+    },
+    {
+      "id": "US-057",
+      "title": "Implement rate limiting",
+      "status": "open",
+      "dependsOn": [
+        "US-056"
+      ],
+      "description": "As a developer, I want rate limiting so that the API is protected from abuse.",
+      "acceptanceCriteria": [
+        "Install express-rate-limit: `npm install express-rate-limit`",
+        "Install rate-limit-redis: `npm install rate-limit-redis`",
+        "Create src/middleware/rateLimiter.ts",
+        "Configure different limits per endpoint category",
+        "Auth endpoints: 10/minute",
+        "API endpoints: 100/minute",
+        "Run creation: 10/minute",
+        "Use Redis for distributed rate limiting",
+        "Include rate limit headers in responses",
+        "Example: Exceeding limit returns 429 with retry-after header",
+        "Negative case: Different orgs have separate limits"
+      ]
+    },
+    {
+      "id": "US-058",
+      "title": "Implement health checks and monitoring endpoints",
+      "status": "open",
+      "dependsOn": [
+        "US-003"
+      ],
+      "description": "As a developer, I want health checks so that we can monitor system status.",
+      "acceptanceCriteria": [
+        "Create src/routes/health.ts",
+        "GET /health - basic health check (returns 200 if server running)",
+        "GET /health/ready - readiness check (DB, Redis, K8s connected)",
+        "GET /health/live - liveness check (server responding)",
+        "Include version and uptime in health response",
+        "Each check has timeout to prevent hanging",
+        "Create /metrics endpoint for Prometheus scraping",
+        "Track: request count, latency, error rate",
+        "Example: /health/ready returns 200 when all dependencies up",
+        "Negative case: DB down causes /health/ready to return 503"
+      ]
+    },
+    {
+      "id": "US-059",
+      "title": "Add Docker Compose for local development",
+      "status": "open",
+      "dependsOn": [
+        "US-003"
+      ],
+      "description": "As a developer, I want Docker Compose so that local setup is easy.",
+      "acceptanceCriteria": [
+        "Create docker-compose.yml in project root",
+        "Include services: postgres, redis",
+        "Configure volumes for data persistence",
+        "Set up network for inter-service communication",
+        "Add environment variable templates",
+        "Create docker-compose.override.yml for development settings",
+        "Document setup in README",
+        "Add npm script: docker:up, docker:down",
+        "Example: `docker-compose up` starts all dependencies",
+        "Negative case: Missing Docker shows clear error message"
+      ]
+    },
+    {
+      "id": "US-060",
+      "title": "Create CI/CD pipeline with GitHub Actions",
+      "status": "open",
+      "dependsOn": [
+        "US-001"
+      ],
+      "description": "As a developer, I want CI/CD so that changes are automatically tested and deployed.",
+      "acceptanceCriteria": [
+        "Create .github/workflows/ci.yml",
+        "Run on push to main and pull requests",
+        "Steps: checkout, setup Node, install deps, lint, typecheck, test, build",
+        "Cache node_modules for faster builds",
+        "Create .github/workflows/deploy.yml for production",
+        "Deploy workflow triggers on release tag",
+        "Include environment secrets configuration",
+        "Add status badges to README",
+        "Example: PR passes all checks before merge allowed",
+        "Negative case: Lint error fails the CI pipeline"
+      ]
     }
   ]
 }
