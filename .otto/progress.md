@@ -84,3 +84,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 5b0034d feat(US-015): Set up GitHub App integration
 - Key files: src/services/githubService.ts, src/routes/github.ts
 - Notes: @octokit/rest + @octokit/auth-app. Endpoints: /api/github/install-url, /callback, /repos, /installation. getInstallationToken for repo access. 403 for no installation.
+
+### US-016: Implement repository cloning service
+- Commit: bbf1aef feat(US-016): Implement repository cloning service
+- Key files: src/services/gitCloneService.ts, src/services/gitCloneService.test.ts
+- Notes: simple-git for cloning. cloneRepo uses installation token for auth. Shallow clone to temp dir. cleanupRepo/cleanupAllRepos for tracking. Clear error messages for non-existent repo/branch.
