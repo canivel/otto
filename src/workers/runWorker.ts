@@ -18,8 +18,9 @@ import {
 import {
   createRunPod,
   deletePod,
-  waitForPodCompletion,
   getOrgNamespace,
+  getPodStatus,
+  streamPodLogs,
   type PodInfo,
 } from '../services/k8sService.js';
 import {
@@ -27,6 +28,12 @@ import {
   storePromptInRunMetadata,
   StoryValidationError,
 } from '../services/promptService.js';
+import {
+  addSystemLog,
+  flushLogs,
+  processLogChunk,
+  getLastLogTimestamp,
+} from '../services/runLogService.js';
 
 /**
  * Worker instance singleton
@@ -128,6 +135,127 @@ async function handlePodCompletion(
 }
 
 /**
+ * Stream logs from a pod and store them in the database
+ * Runs concurrently with pod status polling
+ *
+ * @param runId - Run ID for log association
+ * @param podName - Pod name to stream from
+ * @param namespace - K8s namespace
+ * @param abortSignal - Signal to stop streaming
+ */
+async function streamAndStoreLogs(
+  runId: string,
+  podName: string,
+  namespace: string,
+  abortSignal: { aborted: boolean }
+): Promise<void> {
+  try {
+    // Check for existing logs (for log rotation/resume)
+    const lastTimestamp = await getLastLogTimestamp(runId);
+    const sinceSeconds = lastTimestamp
+      ? Math.max(1, Math.floor((Date.now() - lastTimestamp.getTime()) / 1000))
+      : undefined;
+
+    // Add system log indicating start of streaming
+    await addSystemLog(runId, `[system] Starting log stream from pod ${podName}`);
+
+    // Stream logs from the pod
+    const logOptions = sinceSeconds ? { sinceSeconds } : undefined;
+    for await (const chunk of streamPodLogs(podName, namespace, logOptions)) {
+      if (abortSignal.aborted) {
+        break;
+      }
+
+      // Process and store the log chunk
+      await processLogChunk(runId, chunk);
+    }
+  } catch (error) {
+    // Log streaming errors are non-fatal - pod may have terminated
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.warn(`[RunWorker] Log streaming ended for run ${runId}: ${errorMessage}`);
+  }
+}
+
+/**
+ * Wait for pod completion while streaming logs
+ * Combines status polling with log streaming
+ *
+ * @param runId - Run ID
+ * @param podName - Pod name
+ * @param namespace - K8s namespace
+ * @param timeoutMs - Maximum time to wait
+ * @param pollIntervalMs - How often to check pod status
+ * @returns Final pod info
+ */
+async function waitForPodWithLogStreaming(
+  runId: string,
+  podName: string,
+  namespace: string,
+  timeoutMs = 30 * 60 * 1000,
+  pollIntervalMs = 5000
+): Promise<PodInfo | null> {
+  const startTime = Date.now();
+  const abortSignal = { aborted: false };
+
+  // Start log streaming in the background
+  const logStreamPromise = streamAndStoreLogs(runId, podName, namespace, abortSignal);
+
+  try {
+    // Poll for pod completion
+    while (Date.now() - startTime < timeoutMs) {
+      const podInfo = await getPodStatus(podName, namespace);
+
+      if (!podInfo) {
+        // Pod not found - stop streaming and return null
+        abortSignal.aborted = true;
+        await addSystemLog(runId, `[system] Pod ${podName} not found`);
+        break;
+      }
+
+      // Check if pod is in a terminal state
+      if (podInfo.status === 'succeeded' || podInfo.status === 'failed') {
+        // Stop streaming
+        abortSignal.aborted = true;
+
+        // Wait a bit for final logs to come through
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+
+        // Flush any remaining logs
+        await flushLogs(runId);
+
+        // Add completion system log
+        const statusMsg = podInfo.status === 'succeeded' ? 'completed successfully' : 'failed';
+        await addSystemLog(runId, `[system] Pod ${podName} ${statusMsg}`);
+
+        return podInfo;
+      }
+
+      // Wait before polling again
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+
+    // Timeout reached - stop streaming
+    abortSignal.aborted = true;
+    await addSystemLog(runId, `[system] Pod execution timed out after ${timeoutMs}ms`);
+    await flushLogs(runId);
+
+    return await getPodStatus(podName, namespace);
+  } finally {
+    // Ensure log streaming stops
+    abortSignal.aborted = true;
+
+    // Wait for log streaming to complete (with timeout)
+    await Promise.race([
+      logStreamPromise.catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
+
+    // Final flush to ensure all buffered logs are saved
+    await flushLogs(runId);
+  }
+}
+
+/**
  * Process a run job
  * This is the main job processor that handles agent execution
  *
@@ -225,10 +353,13 @@ async function processRunJob(
 
     console.log(`[RunWorker] Created pod ${podName} for run ${runId}`);
 
-    // Wait for pod to complete
-    // This will poll the pod status until it succeeds or fails
-    // TODO: US-022 will implement log streaming while waiting
-    const podInfo = await waitForPodCompletion(
+    // Add system log for pod creation
+    await addSystemLog(runId, `[system] Created pod ${podName} in namespace ${namespace}`);
+
+    // Wait for pod to complete while streaming logs
+    // This streams logs to the database in near real-time
+    const podInfo = await waitForPodWithLogStreaming(
+      runId,
       podName,
       namespace,
       30 * 60 * 1000, // 30 minute timeout
@@ -258,6 +389,13 @@ async function processRunJob(
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
     console.error(`[RunWorker] Error processing run ${runId}:`, errorMessage);
+
+    // Flush any remaining logs before cleanup
+    await flushLogs(runId);
+
+    // Add error to logs
+    await addSystemLog(runId, `[system] Run failed: ${errorMessage}`);
+    await flushLogs(runId);
 
     // Clean up pod on error
     if (podName && namespace) {
