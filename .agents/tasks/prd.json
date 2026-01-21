@@ -973,7 +973,7 @@
     {
       "id": "US-026",
       "title": "Set up React frontend with Vite and TypeScript",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-001"
       ],
@@ -992,13 +992,13 @@
         "Negative case: TypeScript errors in client fail the build"
       ],
       "startedAt": "2026-01-21T16:45:48.740010+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T16:45:48.740019+00:00"
+      "completedAt": "2026-01-21T16:56:15.624934+00:00",
+      "updatedAt": "2026-01-21T16:56:15.624919+00:00"
     },
     {
       "id": "US-027",
       "title": "Integrate Clerk authentication in frontend",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-026",
         "US-009"
@@ -1015,7 +1015,10 @@
         "After login, call /api/auth/sync to create local user",
         "Example: User can sign up, sign in, and see profile menu",
         "Negative case: Unauthenticated user is redirected to login"
-      ]
+      ],
+      "startedAt": "2026-01-21T16:56:17.924313+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T16:56:17.924322+00:00"
     },
     {
       "id": "US-028",
