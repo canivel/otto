@@ -9,6 +9,7 @@ export interface Config {
   isDevelopment: boolean;
   isProduction: boolean;
   isTest: boolean;
+  redisUrl: string;
 }
 
 function getEnvVar(key: string, defaultValue?: string): string {
@@ -43,6 +44,7 @@ export function loadConfig(): Config {
     isDevelopment: nodeEnv === 'development',
     isProduction: nodeEnv === 'production',
     isTest: nodeEnv === 'test',
+    redisUrl: getEnvVar('REDIS_URL', 'redis://localhost:6379'),
   };
 }
 

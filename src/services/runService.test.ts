@@ -27,7 +27,13 @@ vi.mock('../db/index.js', () => ({
   getDb: vi.fn(),
 }));
 
+// Mock the run queue
+vi.mock('../queues/runQueue.js', () => ({
+  enqueueRunJob: vi.fn().mockResolvedValue('job-id'),
+}));
+
 import { getDb } from '../db/index.js';
+import { enqueueRunJob } from '../queues/runQueue.js';
 
 describe('Run service', () => {
   const mockRun = {
@@ -501,6 +507,30 @@ describe('Run service', () => {
       );
 
       expect(result.agent).toBe('openai');
+    });
+
+    it('should queue job when run is created', async () => {
+      // Mock getNextOpenStory flow
+      mockDbWhere
+        .mockReturnValueOnce({
+          orderBy: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ id: 'prd-uuid' }]),
+          }),
+        })
+        .mockReturnValueOnce({
+          orderBy: vi.fn().mockResolvedValue([
+            { id: 'story-uuid', storyId: 'US-001', status: 'open', dependsOn: null },
+          ]),
+        });
+
+      await createRun({ projectId: 'project-uuid' }, 'claude', mockAuditContext);
+
+      expect(enqueueRunJob).toHaveBeenCalledWith({
+        runId: mockRun.id,
+        projectId: mockRun.projectId,
+        storyId: mockRun.storyId,
+        agent: mockRun.agent,
+      });
     });
   });
 });

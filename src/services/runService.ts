@@ -13,6 +13,7 @@ import {
   type Run,
   type NewRun,
 } from '../db/schema/index.js';
+import { enqueueRunJob, type RunJobData } from '../queues/runQueue.js';
 
 /**
  * Run status type
@@ -346,6 +347,15 @@ export async function createRun(
     storyId: run.storyId,
     agent: run.agent,
   });
+
+  // Queue the run job for processing
+  const jobData: RunJobData = {
+    runId: run.id,
+    projectId: run.projectId,
+    storyId: run.storyId,
+    agent: run.agent,
+  };
+  await enqueueRunJob(jobData);
 
   return run;
 }
