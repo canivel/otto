@@ -100,3 +100,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: f5a28bf feat(US-018): Implement run execution queue with BullMQ
 - Key files: src/queues/runQueue.ts, src/workers/runWorker.ts, src/config/index.ts
 - Notes: BullMQ queue with exponential backoff retry (3 attempts). Worker updates run status to 'running'. Job progress tracking (0-100%). Queue job on run creation.
+
+### US-019: Implement Kubernetes pod execution
+- Commit: 868e69e feat(US-019): Implement Kubernetes pod execution
+- Key files: src/services/k8sService.ts, src/workers/runWorker.ts, src/config/index.ts
+- Notes: @kubernetes/client-node for K8s API. Namespace per org for isolation. Resource limits on pods. runWorker creates pod, waits for completion, cleans up.
