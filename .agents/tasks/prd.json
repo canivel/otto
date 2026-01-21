@@ -802,7 +802,7 @@
     {
       "id": "US-019",
       "title": "Implement Kubernetes pod execution",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-018"
       ],
@@ -821,13 +821,13 @@
         "Negative case: Pod creation failure updates run to failed status"
       ],
       "startedAt": "2026-01-21T15:31:41.452199+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T15:31:41.452209+00:00"
+      "completedAt": "2026-01-21T15:44:21.942112+00:00",
+      "updatedAt": "2026-01-21T15:44:21.942097+00:00"
     },
     {
       "id": "US-020",
       "title": "Create agent execution container images",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-019"
       ],
@@ -844,7 +844,10 @@
         "Document image build process in README",
         "Example: Container can run `claude --version` successfully",
         "Negative case: Missing API key env var fails with clear error"
-      ]
+      ],
+      "startedAt": "2026-01-21T15:44:24.316631+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T15:44:24.316640+00:00"
     },
     {
       "id": "US-021",

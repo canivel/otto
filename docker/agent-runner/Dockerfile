@@ -1,0 +1,102 @@
+# Otto Agent Runner Container Image
+#
+# This image provides the execution environment for running AI coding agents
+# (Claude, OpenAI Codex) in isolated Kubernetes pods.
+#
+# Base includes: Node.js 20, Python 3, git, common build tools
+# Agents: Claude CLI (@anthropics/claude-code), OpenAI SDK
+#
+
+# Use Node.js 20 on Debian Bookworm as base
+FROM node:20-bookworm-slim
+
+# Labels for image identification
+LABEL org.opencontainers.image.title="Otto Agent Runner"
+LABEL org.opencontainers.image.description="Container image for running AI coding agents"
+LABEL org.opencontainers.image.vendor="Otto Cloud"
+LABEL org.opencontainers.image.version="1.0.0"
+
+# Install system dependencies
+# - Python 3 and pip for Python-based tools
+# - Git for version control operations
+# - Build tools for compiling native modules
+# - Common utilities needed by agents
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    python3-pip \
+    python3-venv \
+    git \
+    curl \
+    wget \
+    ca-certificates \
+    build-essential \
+    jq \
+    openssh-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create symlink for python command
+RUN ln -sf /usr/bin/python3 /usr/bin/python
+
+# Create non-root user for security (matches K8s pod security context)
+RUN groupadd -g 1000 agent && \
+    useradd -u 1000 -g agent -m -s /bin/bash agent
+
+# Set up npm global directory for the agent user
+ENV NPM_CONFIG_PREFIX=/home/agent/.npm-global
+ENV PATH=$NPM_CONFIG_PREFIX/bin:$PATH
+
+# Create the global npm directory
+RUN mkdir -p /home/agent/.npm-global && \
+    chown -R agent:agent /home/agent
+
+# Switch to agent user for package installations
+USER agent
+WORKDIR /home/agent
+
+# Install Claude CLI globally
+# @anthropics/claude-code is the official Claude Code CLI
+RUN npm install -g @anthropic-ai/claude-code
+
+# Install OpenAI SDK for Codex integration
+RUN npm install -g openai
+
+# Create Python virtual environment for Python tools
+RUN python3 -m venv /home/agent/.venv
+ENV PATH="/home/agent/.venv/bin:$PATH"
+
+# Install OpenAI Python SDK (alternative to Node.js SDK)
+RUN pip install --no-cache-dir openai
+
+# Switch back to root to copy entrypoint
+USER root
+
+# Create workspace directory (will be mounted as emptyDir volume)
+RUN mkdir -p /workspace && chown agent:agent /workspace
+
+# Copy entrypoint script
+COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# Switch to agent user for runtime
+USER agent
+WORKDIR /workspace
+
+# Environment variables that should be provided at runtime:
+# - ANTHROPIC_API_KEY: API key for Claude
+# - OPENAI_API_KEY: API key for OpenAI/Codex
+# - RUN_ID: Unique identifier for this run
+# - PROJECT_ID: Project being worked on
+# - STORY_ID: Story being implemented (optional)
+# - AGENT: Which agent to use (claude or openai)
+# - REPO_URL: Git repository URL to clone
+# - BRANCH: Branch to checkout
+# - PROMPT: The prompt/instructions for the agent
+
+# Set default agent
+ENV AGENT=claude
+
+# Entrypoint script handles:
+# 1. Validating required environment variables
+# 2. Cloning the repository
+# 3. Running the appropriate agent with the prompt
+# 4. Outputting logs to stdout/stderr
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

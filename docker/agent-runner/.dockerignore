@@ -1,0 +1,3 @@
+# Ignore README in build context (it's documentation only)
+README.md
+.dockerignore
