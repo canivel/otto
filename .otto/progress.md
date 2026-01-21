@@ -125,3 +125,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: a502dfd feat(US-023): Implement run completion and git commit
 - Key files: docker/agent-runner/entrypoint.sh, src/workers/runWorker.ts, src/services/gitCommitService.ts, src/services/storyService.ts
 - Notes: Git commit/push in pod via entrypoint.sh. Worker parses `[OTTO_COMMIT_RESULT] SUCCESS <sha>` from logs. Updates run.commitSha and story.status='done'.
+
+### US-024: Set up WebSocket server for real-time updates
+- Commit: c37c3e9 feat(US-024): Set up WebSocket server for real-time updates
+- Key files: src/websocket/index.ts, src/websocket/index.test.ts, src/index.ts
+- Notes: OttoWebSocketServer class with Clerk token auth (verifyToken). Room system for org/project/run scopes. Broadcast helpers. Heartbeat (30s) and cleanup (60s timeout).
