@@ -64,3 +64,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 98d6d89 feat(US-011): Create organization context middleware
 - Key files: src/middleware/orgContext.ts, src/types/express.d.ts
 - Notes: requireOrgContext middleware reads orgId from Clerk session or x-org-id header. Validates membership and attaches user/org/membership to req. Returns 400 for missing context, 403 for non-members.
+
+### US-012: Implement Projects CRUD API
+- Commit: 8db09f6 feat(US-012): Implement Projects CRUD API
+- Key files: src/services/projectService.ts, src/routes/projects.ts, src/index.ts
+- Notes: Full CRUD with pagination. Auto-generates slug from name. Validates slug uniqueness within org (409 on duplicate). Soft delete via archived status. All mutations logged to audit_logs.
