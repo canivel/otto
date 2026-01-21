@@ -130,3 +130,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: c37c3e9 feat(US-024): Set up WebSocket server for real-time updates
 - Key files: src/websocket/index.ts, src/websocket/index.test.ts, src/index.ts
 - Notes: OttoWebSocketServer class with Clerk token auth (verifyToken). Room system for org/project/run scopes. Broadcast helpers. Heartbeat (30s) and cleanup (60s timeout).
+
+### US-025: Implement real-time run log streaming via WebSocket
+- Commit: 377970e feat(US-025): Implement real-time run log streaming via WebSocket
+- Key files: src/websocket/handlers/runLogs.ts, src/websocket/handlers/runLogs.test.ts, src/websocket/index.ts
+- Notes: subscribeRun handler with 500ms polling. Rate limiting (10 msgs/sec). Org membership validation for access control. Cleanup on disconnect.
