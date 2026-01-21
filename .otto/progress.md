@@ -1,0 +1,61 @@
+# Progress Log
+Started: Tue, Jan 20, 2026  7:33:32 PM
+
+## Codebase Patterns
+- ESLint config uses .cjs extension for ES module projects
+- src/ contains TypeScript source, dist/ contains compiled output
+- vitest for testing with supertest for HTTP endpoint tests
+- Express server exports `app` for testing, `startServer()` for production
+- Drizzle schema files use .js extensions in imports (NodeNext module resolution), db scripts use tsx
+
+---
+
+### US-001: Initialize greenfield project with Node.js + TypeScript
+- Commit: 72de70f feat(US-001): Initialize greenfield project with Node.js + TypeScript
+- Key files: src/index.ts, tsconfig.json, .eslintrc.cjs, vitest.config.ts, package.json
+- Notes: Added ES module support ("type": "module"), renamed bin/otto to bin/otto.cjs
+
+### US-002: Set up project directory structure
+- Commit: 89525a2 feat(US-002): Set up project directory structure
+- Key files: src/routes/index.ts, src/services/index.ts, src/middleware/index.ts, src/models/index.ts, src/utils/index.ts, src/types/index.ts, src/config/index.ts
+- Notes: Config module loads PORT and NODE_ENV with getEnvVar helper functions
+
+### US-003: Configure Supabase PostgreSQL connection
+- Commit: 7174364 feat(US-003): Configure Supabase PostgreSQL connection
+- Key files: src/db/index.ts, src/db/schema/index.ts, drizzle.config.ts, package.json
+- Notes: Drizzle ORM with pg, scripts db:generate/db:migrate/db:push, healthCheck() returns version
+
+### US-004: Create Organization and User database schemas
+- Commit: 19eae4f feat(US-004): Create Organization and User database schemas
+- Key files: src/db/schema/organizations.ts, users.ts, orgMemberships.ts, drizzle/0000_cold_golden_guardian.sql
+- Notes: Drizzle db:generate scripts use tsx for ESM compatibility. Enums: plan (free|starter|pro|enterprise), role (owner|admin|member)
+
+### US-005: Create Project and PRD database schemas
+- Commit: 65a6539 feat(US-005): Create Project and PRD database schemas
+- Key files: src/db/schema/projects.ts, prds.ts, stories.ts, drizzle/0001_broken_sharon_ventura.sql
+- Notes: New enums: agent (claude|openai), project_status, story_status. Composite unique constraints on (org_id, slug), (project_id, version), (prd_id, story_id)
+
+### US-006: Create Run and RunLog database schemas
+- Commit: 4392dfc feat(US-006): Create Run and RunLog database schemas
+- Key files: src/db/schema/runs.ts, runLogs.ts, artifacts.ts, drizzle/0002_stormy_titania.sql
+- Notes: New enums: run_status (pending|running|success|failed|cancelled), log_type (stdout|stderr|system). Composite index on run_logs(run_id, timestamp)
+
+### US-007: Create GitHub, Webhook, and API Key schemas
+- Commit: 0414523 feat(US-007): Create GitHub, Webhook, and API Key schemas
+- Key files: src/db/schema/githubInstallations.ts, webhooks.ts, webhookDeliveries.ts, apiKeys.ts, drizzle/0003_nasty_lockjaw.sql
+- Notes: installationId uses bigint with unique constraint. Webhook secret stored as text (encrypted). API keyHash for hashed storage.
+
+### US-008: Create UsageRecord and AuditLog schemas
+- Commit: 305c8bd feat(US-008): Create UsageRecord and AuditLog schemas
+- Key files: src/db/schema/usageRecords.ts, auditLogs.ts, drizzle/0004_sudden_captain_universe.sql
+- Notes: UsageRecord for billing (orgId, recordedAt) index. AuditLog for SOC 2 with (orgId, createdAt) and (resourceType, resourceId) indexes.
+
+### US-009: Integrate Clerk authentication
+- Commit: e1236bc feat(US-009): Integrate Clerk authentication
+- Key files: src/middleware/auth.ts, src/middleware/requireAuth.ts, src/services/userService.ts, src/routes/auth.ts
+- Notes: @clerk/express middleware with clerkMiddleware() for global auth. requireAuth middleware returns 401 for unauthenticated. syncUserFromClerk creates/updates local user from Clerk data. Tests mock @clerk/express at module level.
+
+### US-010: Implement Clerk organization sync
+- Commit: c13cc6a feat(US-010): Implement Clerk organization sync
+- Key files: src/services/organizationService.ts, src/routes/organizations.ts, src/middleware/requireAuth.ts
+- Notes: syncOrgFromClerk/syncMembershipFromClerk functions. Endpoints: POST /api/orgs/sync, GET /api/orgs, GET /api/orgs/:orgId (returns 403 for non-members). requireAuth now extracts orgId/orgRole from Clerk session.
