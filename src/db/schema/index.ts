@@ -9,3 +9,6 @@ export * from './orgMemberships.js';
 export * from './projects.js';
 export * from './prds.js';
 export * from './stories.js';
+export * from './runs.js';
+export * from './runLogs.js';
+export * from './artifacts.js';

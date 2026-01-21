@@ -15,6 +15,13 @@
       "when": 1768957946199,
       "tag": "0001_broken_sharon_ventura",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1768958300878,
+      "tag": "0002_stormy_titania",
+      "breakpoints": true
     }
   ]
 }
