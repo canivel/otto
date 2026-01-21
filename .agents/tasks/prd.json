@@ -588,7 +588,7 @@
     {
       "id": "US-010",
       "title": "Implement Clerk organization sync",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-009"
       ],
@@ -606,13 +606,13 @@
         "Negative case: Accessing org user doesn't belong to returns 403"
       ],
       "startedAt": "2026-01-21T01:46:05.907120+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T01:46:05.907133+00:00"
+      "completedAt": "2026-01-21T02:01:25.359582+00:00",
+      "updatedAt": "2026-01-21T02:01:25.359566+00:00"
     },
     {
       "id": "US-011",
       "title": "Create organization context middleware",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-010"
       ],
@@ -626,7 +626,10 @@
         "Request includes user, org, and membership properties",
         "Example: Request to /api/projects includes org context",
         "Negative case: Request without valid org context returns 400"
-      ]
+      ],
+      "startedAt": "2026-01-21T02:01:27.701755+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T02:01:27.701765+00:00"
     },
     {
       "id": "US-012",
