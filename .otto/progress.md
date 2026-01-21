@@ -59,3 +59,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: c13cc6a feat(US-010): Implement Clerk organization sync
 - Key files: src/services/organizationService.ts, src/routes/organizations.ts, src/middleware/requireAuth.ts
 - Notes: syncOrgFromClerk/syncMembershipFromClerk functions. Endpoints: POST /api/orgs/sync, GET /api/orgs, GET /api/orgs/:orgId (returns 403 for non-members). requireAuth now extracts orgId/orgRole from Clerk session.
+
+### US-011: Create organization context middleware
+- Commit: 98d6d89 feat(US-011): Create organization context middleware
+- Key files: src/middleware/orgContext.ts, src/types/express.d.ts
+- Notes: requireOrgContext middleware reads orgId from Clerk session or x-org-id header. Validates membership and attaches user/org/membership to req. Returns 400 for missing context, 403 for non-members.
