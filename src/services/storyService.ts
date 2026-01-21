@@ -394,3 +394,49 @@ export async function updateStory(
 
   return result;
 }
+
+/**
+ * Update a story's status by UUID
+ * This is used by the run worker when completing a run
+ *
+ * @param storyUuid - Story UUID (database ID)
+ * @param status - New status
+ * @returns Updated story or null if not found
+ */
+export async function updateStoryStatusByUuid(
+  storyUuid: string,
+  status: StoryStatus
+): Promise<Story | null> {
+  const db = getDb();
+
+  // Get the existing story
+  const existing = await db
+    .select()
+    .from(stories)
+    .where(eq(stories.id, storyUuid))
+    .limit(1);
+
+  if (!existing[0]) {
+    return null;
+  }
+
+  // Build update object
+  const updateValues: Partial<Story> = { status };
+
+  // Set completedAt when status changes to done
+  if (status === 'done') {
+    updateValues.completedAt = new Date();
+  } else if (existing[0].status === 'done') {
+    // Clear completedAt if status changes from done to something else
+    updateValues.completedAt = null;
+  }
+
+  // Perform update
+  const updated = await db
+    .update(stories)
+    .set(updateValues)
+    .where(eq(stories.id, storyUuid))
+    .returning();
+
+  return updated[0] ?? null;
+}

@@ -38,6 +38,7 @@ export interface CreateRunPodOptions {
   orgId: string;
   projectId: string;
   storyId: string | null;
+  storyTitle?: string;
   agent: string;
   repoUrl: string;
   branch?: string;
@@ -202,6 +203,7 @@ export async function createRunPod(
     orgId,
     projectId,
     storyId,
+    storyTitle,
     agent,
     repoUrl,
     branch = 'main',
@@ -218,6 +220,7 @@ export async function createRunPod(
     { name: 'RUN_ID', value: runId },
     { name: 'PROJECT_ID', value: projectId },
     { name: 'STORY_ID', value: storyId ?? '' },
+    { name: 'STORY_TITLE', value: storyTitle ?? '' },
     { name: 'AGENT', value: agent },
     { name: 'REPO_URL', value: repoUrl },
     { name: 'BRANCH', value: branch },

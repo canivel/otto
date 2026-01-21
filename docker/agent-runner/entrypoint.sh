@@ -6,7 +6,9 @@
 # 1. Validating required environment variables
 # 2. Cloning the repository
 # 3. Running the appropriate agent with the prompt
-# 4. Outputting logs to stdout/stderr for capture
+# 4. Committing and pushing changes on success
+# 5. Rolling back changes on failure
+# 6. Outputting logs to stdout/stderr for capture
 #
 
 set -euo pipefail
@@ -88,8 +90,8 @@ clone_repo() {
     log_info "Cloning repository: ${repo_url}"
     log_info "Branch: ${branch}"
 
-    # Clone with depth 1 for faster cloning
-    if ! git clone --depth 1 --branch "${branch}" "${repo_url}" /workspace/repo 2>&1; then
+    # Clone without depth limit to allow pushes (shallow clones can't push)
+    if ! git clone --branch "${branch}" "${repo_url}" /workspace/repo 2>&1; then
         log_error "Failed to clone repository"
         exit 1
     fi
@@ -97,10 +99,90 @@ clone_repo() {
     cd /workspace/repo
     log_success "Repository cloned successfully"
 
+    # Configure git user for commits
+    git config user.email "otto-cloud@otto.cloud"
+    git config user.name "Otto Cloud"
+
     # Log repo info
     log_info "Repository info:"
     log_info "  - HEAD: $(git rev-parse --short HEAD)"
     log_info "  - Branch: $(git branch --show-current)"
+}
+
+# Check if there are changes to commit
+has_changes() {
+    # Check for any changes (staged, unstaged, or untracked)
+    if [[ -n "$(git status --porcelain)" ]]; then
+        return 0
+    fi
+    return 1
+}
+
+# Commit and push changes after successful agent run
+commit_and_push() {
+    local story_id="${STORY_ID:-unknown}"
+    local story_title="${STORY_TITLE:-Automated changes}"
+    local branch="${BRANCH:-main}"
+
+    log_info "Checking for changes to commit..."
+
+    if ! has_changes; then
+        log_info "No changes to commit"
+        echo "[OTTO_COMMIT_RESULT] NO_CHANGES"
+        return 0
+    fi
+
+    log_info "Changes detected, staging all files..."
+    git add -A
+
+    # Generate commit message in conventional format
+    local commit_message="feat(${story_id}): ${story_title}
+
+Automated commit by Otto Cloud agent.
+
+Story: ${story_id}
+Run ID: ${RUN_ID}"
+
+    log_info "Creating commit for story ${story_id}..."
+    if ! git commit -m "${commit_message}" 2>&1; then
+        log_error "Failed to create commit"
+        echo "[OTTO_COMMIT_RESULT] COMMIT_FAILED"
+        return 1
+    fi
+
+    # Get the commit SHA
+    local commit_sha
+    commit_sha=$(git rev-parse HEAD)
+    log_success "Created commit: ${commit_sha}"
+
+    log_info "Pushing to origin/${branch}..."
+    if ! git push origin "${branch}" 2>&1; then
+        log_error "Failed to push to remote"
+        echo "[OTTO_COMMIT_RESULT] PUSH_FAILED"
+        return 1
+    fi
+
+    log_success "Successfully pushed changes"
+    # Output commit SHA in a parseable format for the worker
+    echo "[OTTO_COMMIT_RESULT] SUCCESS ${commit_sha}"
+    return 0
+}
+
+# Rollback changes after failed agent run
+rollback_changes() {
+    log_info "Rolling back changes after failure..."
+
+    # Discard all unstaged changes
+    git checkout -- . 2>/dev/null || true
+
+    # Reset any staged changes
+    git reset HEAD 2>/dev/null || true
+
+    # Remove untracked files and directories
+    git clean -fd 2>/dev/null || true
+
+    log_info "Changes rolled back"
+    echo "[OTTO_ROLLBACK] COMPLETE"
 }
 
 # Run Claude agent
@@ -203,6 +285,25 @@ SCRIPT
     fi
 }
 
+# Run the appropriate agent and return exit code
+run_agent() {
+    case "${AGENT,,}" in
+        claude)
+            run_claude
+            return $?
+            ;;
+        openai|codex)
+            run_openai
+            return $?
+            ;;
+        *)
+            log_error "Unknown agent type: ${AGENT}"
+            log_error "Supported agents: claude, openai, codex"
+            return 1
+            ;;
+    esac
+}
+
 # Main execution
 main() {
     log_info "========================================"
@@ -210,6 +311,7 @@ main() {
     log_info "========================================"
     log_info "Agent: ${AGENT:-not set}"
     log_info "Run ID: ${RUN_ID:-not set}"
+    log_info "Story ID: ${STORY_ID:-not set}"
     log_info "Timestamp: $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
     log_info "========================================"
 
@@ -220,22 +322,36 @@ main() {
     clone_repo
 
     # Step 3: Run the appropriate agent
-    case "${AGENT,,}" in
-        claude)
-            run_claude
-            ;;
-        openai|codex)
-            run_openai
-            ;;
-        *)
-            log_error "Unknown agent type: ${AGENT}"
-            log_error "Supported agents: claude, openai, codex"
+    # Capture the exit code but don't exit immediately on failure
+    set +e
+    run_agent
+    local agent_exit_code=$?
+    set -e
+
+    # Step 4: Handle completion based on agent result
+    if [[ ${agent_exit_code} -eq 0 ]]; then
+        log_info "========================================"
+        log_success "Agent execution completed successfully"
+        log_info "========================================"
+
+        # Step 5: Commit and push changes
+        if ! commit_and_push; then
+            log_error "Git commit/push failed - marking run as failed"
             exit 1
-            ;;
-    esac
+        fi
+    else
+        log_info "========================================"
+        log_error "Agent execution failed with exit code: ${agent_exit_code}"
+        log_info "========================================"
+
+        # Step 5: Rollback changes on failure
+        rollback_changes
+
+        exit ${agent_exit_code}
+    fi
 
     log_info "========================================"
-    log_success "Agent execution completed"
+    log_success "Run completed successfully"
     log_info "========================================"
 }
 

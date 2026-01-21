@@ -9,7 +9,8 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isValidStatus } from './storyService.js';
+import { isValidStatus, updateStoryStatusByUuid } from './storyService.js';
+import { getDb } from '../db/index.js';
 
 // Mock database
 vi.mock('../db/index.js', () => ({
@@ -84,6 +85,114 @@ describe('storyService', () => {
       expect(isValidStatus('DONE')).toBe(false);
       expect(isValidStatus('In_Progress')).toBe(false);
       expect(isValidStatus('BLOCKED')).toBe(false);
+    });
+  });
+
+  describe('updateStoryStatusByUuid', () => {
+    it('should return null when story not found', async () => {
+      const mockDb = {
+        select: vi.fn(() => ({
+          from: vi.fn(() => ({
+            where: vi.fn(() => ({
+              limit: vi.fn(() => Promise.resolve([])),
+            })),
+          })),
+        })),
+      };
+      vi.mocked(getDb).mockReturnValue(mockDb as any);
+
+      const result = await updateStoryStatusByUuid('non-existent-uuid', 'done');
+      expect(result).toBeNull();
+    });
+
+    it('should update story status and set completedAt when status is done', async () => {
+      const existingStory = {
+        id: 'story-uuid',
+        storyId: 'US-001',
+        status: 'in_progress',
+        title: 'Test Story',
+      };
+
+      const updatedStory = {
+        ...existingStory,
+        status: 'done',
+        completedAt: expect.any(Date),
+      };
+
+      const mockSelect = vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit: vi.fn(() => Promise.resolve([existingStory])),
+          })),
+        })),
+      }));
+
+      const mockReturning = vi.fn(() => Promise.resolve([updatedStory]));
+      const mockWhere = vi.fn(() => ({ returning: mockReturning }));
+      const mockSet = vi.fn(() => ({ where: mockWhere }));
+      const mockUpdate = vi.fn(() => ({ set: mockSet }));
+
+      const mockDb = {
+        select: mockSelect,
+        update: mockUpdate,
+      };
+      vi.mocked(getDb).mockReturnValue(mockDb as any);
+
+      const result = await updateStoryStatusByUuid('story-uuid', 'done');
+
+      expect(mockUpdate).toHaveBeenCalled();
+      expect(mockSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'done',
+          completedAt: expect.any(Date),
+        })
+      );
+      expect(result).toEqual(updatedStory);
+    });
+
+    it('should clear completedAt when status changes from done to another status', async () => {
+      const existingStory = {
+        id: 'story-uuid',
+        storyId: 'US-001',
+        status: 'done',
+        title: 'Test Story',
+        completedAt: new Date(),
+      };
+
+      const updatedStory = {
+        ...existingStory,
+        status: 'in_progress',
+        completedAt: null,
+      };
+
+      const mockSelect = vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit: vi.fn(() => Promise.resolve([existingStory])),
+          })),
+        })),
+      }));
+
+      const mockReturning = vi.fn(() => Promise.resolve([updatedStory]));
+      const mockWhere = vi.fn(() => ({ returning: mockReturning }));
+      const mockSet = vi.fn(() => ({ where: mockWhere }));
+      const mockUpdate = vi.fn(() => ({ set: mockSet }));
+
+      const mockDb = {
+        select: mockSelect,
+        update: mockUpdate,
+      };
+      vi.mocked(getDb).mockReturnValue(mockDb as any);
+
+      const result = await updateStoryStatusByUuid('story-uuid', 'in_progress');
+
+      expect(mockSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'in_progress',
+          completedAt: null,
+        })
+      );
+      expect(result).toEqual(updatedStory);
     });
   });
 });

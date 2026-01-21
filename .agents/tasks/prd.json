@@ -876,7 +876,7 @@
     {
       "id": "US-022",
       "title": "Implement run log streaming to database",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-021"
       ],
@@ -894,13 +894,13 @@
         "Negative case: Pod termination flushes remaining logs"
       ],
       "startedAt": "2026-01-21T16:01:05.631804+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T16:01:05.631813+00:00"
+      "completedAt": "2026-01-21T16:10:33.310319+00:00",
+      "updatedAt": "2026-01-21T16:10:33.310306+00:00"
     },
     {
       "id": "US-023",
       "title": "Implement run completion and git commit",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-022"
       ],
@@ -917,7 +917,10 @@
         "Clean up pod and cloned repo",
         "Example: Successful run has commitSha populated",
         "Negative case: Git push failure marks run as failed"
-      ]
+      ],
+      "startedAt": "2026-01-21T16:10:35.750289+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T16:10:35.750303+00:00"
     },
     {
       "id": "US-024",

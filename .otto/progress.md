@@ -120,3 +120,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 1e906d3 feat(US-022): Implement run log streaming to database
 - Key files: src/services/runLogService.ts, src/workers/runWorker.ts
 - Notes: appendLog batches inserts (100 entries max, 1s timeout). parseLogLine classifies stdout/stderr/system. runWorker streams logs during execution with flushLogs on termination.
+
+### US-023: Implement run completion and git commit
+- Commit: PENDING
+- Key files: docker/agent-runner/entrypoint.sh, src/workers/runWorker.ts, src/services/gitCommitService.ts, src/services/storyService.ts
+- Notes: Git commit/push in pod via entrypoint.sh. Worker parses `[OTTO_COMMIT_RESULT] SUCCESS <sha>` from logs. Updates run.commitSha and story.status='done'.

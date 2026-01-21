@@ -8,7 +8,7 @@
 import { Worker, Job } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
-import { runs, projects, type Project } from '../db/schema/index.js';
+import { runs, projects, stories, type Project, type Story } from '../db/schema/index.js';
 import {
   getConnectionOptions,
   type RunJobData,
@@ -34,6 +34,8 @@ import {
   processLogChunk,
   getLastLogTimestamp,
 } from '../services/runLogService.js';
+import { updateStoryStatusByUuid } from '../services/storyService.js';
+import { getRunLogs } from '../services/runLogService.js';
 
 /**
  * Worker instance singleton
@@ -87,14 +89,90 @@ async function getProject(projectId: string): Promise<Project | null> {
 }
 
 /**
- * Handle pod completion status and update run accordingly
+ * Get story details by UUID
+ *
+ * @param storyId - Story UUID
+ * @returns Story or null
+ */
+async function getStoryByUuid(storyId: string): Promise<Story | null> {
+  const db = getDb();
+  const result = await db
+    .select()
+    .from(stories)
+    .where(eq(stories.id, storyId))
+    .limit(1);
+  return result[0] ?? null;
+}
+
+/**
+ * Parse commit SHA from run logs
+ * Looks for the [OTTO_COMMIT_RESULT] marker in the logs
  *
  * @param runId - Run ID
+ * @returns Commit SHA if found, null otherwise
+ */
+async function parseCommitShaFromLogs(runId: string): Promise<string | null> {
+  try {
+    const logs = await getRunLogs(runId, { limit: 1000 });
+
+    // Look for the commit result marker
+    // Format: [OTTO_COMMIT_RESULT] SUCCESS <sha>
+    for (const log of logs.logs) {
+      const match = log.content.match(/\[OTTO_COMMIT_RESULT\]\s+SUCCESS\s+([a-f0-9]{40})/i);
+      if (match) {
+        return match[1] ?? null;
+      }
+    }
+
+    return null;
+  } catch (error) {
+    console.warn(`[RunWorker] Failed to parse commit SHA from logs:`, error);
+    return null;
+  }
+}
+
+/**
+ * Check if there was a git push failure in the logs
+ *
+ * @param runId - Run ID
+ * @returns Error message if push failed, null otherwise
+ */
+async function checkForGitPushFailure(runId: string): Promise<string | null> {
+  try {
+    const logs = await getRunLogs(runId, { limit: 1000 });
+
+    // Look for the commit result marker indicating failure
+    for (const log of logs.logs) {
+      if (log.content.includes('[OTTO_COMMIT_RESULT] PUSH_FAILED')) {
+        return 'Git push failed';
+      }
+      if (log.content.includes('[OTTO_COMMIT_RESULT] COMMIT_FAILED')) {
+        return 'Git commit failed';
+      }
+    }
+
+    return null;
+  } catch (error) {
+    console.warn(`[RunWorker] Failed to check for git push failure:`, error);
+    return null;
+  }
+}
+
+/**
+ * Handle pod completion status and update run accordingly
+ * Git commit/push is handled inside the pod, this function:
+ * - Parses commit SHA from logs
+ * - Updates run record with commitSha and status
+ * - Updates story status to done on success
+ *
+ * @param runId - Run ID
+ * @param storyId - Story UUID (for updating status)
  * @param podInfo - Pod info from K8s
  * @param startTime - When the run started
  */
 async function handlePodCompletion(
   runId: string,
+  storyId: string | null,
   podInfo: PodInfo | null,
   startTime: Date
 ): Promise<RunJobResult> {
@@ -112,15 +190,66 @@ async function handlePodCompletion(
   }
 
   if (podInfo.status === 'succeeded') {
-    // Pod completed successfully
-    await updateRunStatus(runId, 'success', {
+    // Check for git push failure (pod may succeed but git push may have failed)
+    const gitError = await checkForGitPushFailure(runId);
+    if (gitError) {
+      console.error(`[RunWorker] Run ${runId} pod succeeded but ${gitError}`);
+      await updateRunStatus(runId, 'failed', {
+        completedAt: endTime,
+        durationMs,
+        errorMessage: gitError,
+      });
+      return { runId, status: 'failed', errorMessage: gitError, durationMs };
+    }
+
+    // Parse commit SHA from logs
+    const commitSha = await parseCommitShaFromLogs(runId);
+
+    if (commitSha) {
+      console.log(`[RunWorker] Run ${runId} succeeded with commit ${commitSha}`);
+    } else {
+      console.log(`[RunWorker] Run ${runId} succeeded (no changes committed)`);
+    }
+
+    // Update run with success status and commit SHA
+    const updateFields: {
+      completedAt: Date;
+      durationMs: number;
+      commitSha?: string;
+    } = {
       completedAt: endTime,
       durationMs,
-    });
-    return { runId, status: 'success', durationMs };
+    };
+    if (commitSha) {
+      updateFields.commitSha = commitSha;
+    }
+    await updateRunStatus(runId, 'success', updateFields);
+
+    // Update story status to done if we have a story
+    if (storyId) {
+      try {
+        await updateStoryStatusByUuid(storyId, 'done');
+        console.log(`[RunWorker] Story ${storyId} marked as done`);
+        await addSystemLog(runId, `[system] Story marked as done`);
+      } catch (error) {
+        console.warn(`[RunWorker] Failed to update story status:`, error);
+      }
+    }
+
+    // Build result object, only including commitSha if defined
+    const result: RunJobResult = {
+      runId,
+      status: 'success',
+      durationMs,
+    };
+    if (commitSha) {
+      result.commitSha = commitSha;
+    }
+
+    return result;
   }
 
-  // Pod failed
+  // Pod failed - rollback is handled inside the pod
   const containerStatus = podInfo.containerStatuses?.[0];
   const errorMessage = containerStatus?.reason
     ?? `Pod failed with phase: ${podInfo.phase}`;
@@ -298,8 +427,15 @@ async function processRunJob(
     // Get the namespace for cleanup in case of failure
     namespace = getOrgNamespace(project.orgId);
 
+    // Get story details if we have a storyId
+    let story: Story | null = null;
+    if (storyId) {
+      story = await getStoryByUuid(storyId);
+    }
+
     // Generate prompt using promptService
     let prompt: string;
+    let storyTitle: string = '';
     try {
       const generatedPrompt = await generatePrompt({
         runId,
@@ -312,6 +448,7 @@ async function processRunJob(
       });
 
       prompt = generatedPrompt.prompt;
+      storyTitle = generatedPrompt.metadata.storyTitle ?? story?.title ?? '';
 
       // Store the generated prompt in run metadata
       await storePromptInRunMetadata(runId, generatedPrompt);
@@ -333,6 +470,7 @@ async function processRunJob(
       orgId: project.orgId,
       projectId,
       storyId: storyId ?? null,
+      storyTitle,
       agent,
       repoUrl: project.githubRepoUrl ?? '',
       branch: project.defaultBranch ?? 'main',
@@ -370,7 +508,7 @@ async function processRunJob(
     await job.updateProgress(90);
 
     // Handle completion and update run status
-    const result = await handlePodCompletion(runId, podInfo, startTime);
+    const result = await handlePodCompletion(runId, storyId ?? null, podInfo, startTime);
 
     // Clean up pod after completion
     if (podName && namespace) {
