@@ -12,3 +12,7 @@ export * from './stories.js';
 export * from './runs.js';
 export * from './runLogs.js';
 export * from './artifacts.js';
+export * from './githubInstallations.js';
+export * from './webhooks.js';
+export * from './webhookDeliveries.js';
+export * from './apiKeys.js';
