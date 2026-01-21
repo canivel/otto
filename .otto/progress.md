@@ -146,3 +146,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 07684f1 feat(US-027): Integrate Clerk authentication in frontend
 - Key files: client/src/providers/ClerkProvider.tsx, pages/LoginPage.tsx, pages/SignupPage.tsx, components/UserButton.tsx, App.tsx
 - Notes: @clerk/clerk-react with env-based publishable key. Protected routes via SignedIn/SignedOut. AuthSync calls /api/auth/sync after login. User redirected to /login if unauthenticated.
+
+### US-041: Integrate Stripe for billing
+- Commit: e2483d2 feat(US-041): Integrate Stripe for billing
+- Key files: src/services/stripeService.ts, src/routes/stripe.ts, src/config/index.ts, src/services/organizationService.ts
+- Notes: Stripe v20+ with Billing Meters API. createCustomer/getOrCreateCustomer, createCheckoutSession, createUsageRecord (meter events). Org sync auto-creates Stripe customer. POST /api/stripe/checkout, /webhook endpoints.

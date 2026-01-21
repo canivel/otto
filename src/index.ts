@@ -9,6 +9,7 @@ import { storiesRouter } from './routes/stories.js';
 import { githubRouter } from './routes/github.js';
 import { runsRouter } from './routes/runs.js';
 import { stripeRouter } from './routes/stripe.js';
+import { usageRouter } from './routes/usage.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 
 const app = express();
@@ -53,6 +54,9 @@ app.use('/api/projects/:projectId/runs', runsRouter);
 
 // Stripe billing routes
 app.use('/api/stripe', stripeRouter);
+
+// Usage routes (nested under orgs)
+app.use('/api/orgs', usageRouter);
 
 export function startServer(): HttpServer {
   // Initialize WebSocket server attached to HTTP server

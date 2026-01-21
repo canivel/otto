@@ -36,6 +36,7 @@ import {
 } from '../services/runLogService.js';
 import { updateStoryStatusByUuid } from '../services/storyService.js';
 import { getRunLogs } from '../services/runLogService.js';
+import { recordAndReportUsage } from '../services/usageService.js';
 
 /**
  * Worker instance singleton
@@ -159,22 +160,63 @@ async function checkForGitPushFailure(runId: string): Promise<string | null> {
 }
 
 /**
+ * Parse token usage from run logs
+ * Looks for [OTTO_TOKENS] marker or estimates based on log content
+ *
+ * @param runId - Run ID
+ * @returns Estimated tokens used (0 if unable to determine)
+ */
+async function parseTokensFromLogs(runId: string): Promise<number> {
+  try {
+    const logs = await getRunLogs(runId, { limit: 1000 });
+
+    // Look for explicit token usage marker
+    // Format: [OTTO_TOKENS] <total_tokens>
+    for (const log of logs.logs) {
+      const match = log.content.match(/\[OTTO_TOKENS\]\s+(\d+)/i);
+      if (match) {
+        return parseInt(match[1]!, 10);
+      }
+    }
+
+    // Estimate based on log content length if no explicit marker
+    // Rough heuristic: ~4 chars per token (typical for English text)
+    let totalChars = 0;
+    for (const log of logs.logs) {
+      totalChars += log.content.length;
+    }
+
+    // Return estimated tokens with a minimum of 100 for any completed run
+    // This ensures we always track some usage
+    const estimatedTokens = Math.max(100, Math.ceil(totalChars / 4));
+    return estimatedTokens;
+  } catch (error) {
+    console.warn(`[RunWorker] Failed to parse tokens from logs:`, error);
+    // Return a minimum default for failed parsing
+    return 100;
+  }
+}
+
+/**
  * Handle pod completion status and update run accordingly
  * Git commit/push is handled inside the pod, this function:
  * - Parses commit SHA from logs
  * - Updates run record with commitSha and status
  * - Updates story status to done on success
+ * - Records usage and reports to Stripe
  *
  * @param runId - Run ID
  * @param storyId - Story UUID (for updating status)
  * @param podInfo - Pod info from K8s
  * @param startTime - When the run started
+ * @param agent - Agent type ('claude' | 'openai')
  */
 async function handlePodCompletion(
   runId: string,
   storyId: string | null,
   podInfo: PodInfo | null,
-  startTime: Date
+  startTime: Date,
+  agent: string
 ): Promise<RunJobResult> {
   const endTime = new Date();
   const durationMs = endTime.getTime() - startTime.getTime();
@@ -236,6 +278,17 @@ async function handlePodCompletion(
       }
     }
 
+    // Record usage after successful run
+    try {
+      const tokensUsed = await parseTokensFromLogs(runId);
+      await recordAndReportUsage(runId, tokensUsed, agent);
+      console.log(`[RunWorker] Recorded usage for run ${runId}: ${tokensUsed} tokens`);
+      await addSystemLog(runId, `[system] Usage recorded: ${tokensUsed} tokens`);
+    } catch (usageError) {
+      // Usage tracking failure should not fail the run
+      console.warn(`[RunWorker] Failed to record usage for run ${runId}:`, usageError);
+    }
+
     // Build result object, only including commitSha if defined
     const result: RunJobResult = {
       runId,
@@ -259,6 +312,18 @@ async function handlePodCompletion(
     durationMs,
     errorMessage,
   });
+
+  // Record partial usage even for failed runs (per acceptance criteria)
+  try {
+    const tokensUsed = await parseTokensFromLogs(runId);
+    if (tokensUsed > 0) {
+      await recordAndReportUsage(runId, tokensUsed, agent);
+      console.log(`[RunWorker] Recorded partial usage for failed run ${runId}: ${tokensUsed} tokens`);
+    }
+  } catch (usageError) {
+    // Usage tracking failure should not affect the result
+    console.warn(`[RunWorker] Failed to record partial usage for run ${runId}:`, usageError);
+  }
 
   return { runId, status: 'failed', errorMessage, durationMs };
 }
@@ -508,7 +573,7 @@ async function processRunJob(
     await job.updateProgress(90);
 
     // Handle completion and update run status
-    const result = await handlePodCompletion(runId, storyId ?? null, podInfo, startTime);
+    const result = await handlePodCompletion(runId, storyId ?? null, podInfo, startTime, agent);
 
     // Clean up pod after completion
     if (podName && namespace) {
