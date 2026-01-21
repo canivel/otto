@@ -612,7 +612,7 @@
     {
       "id": "US-011",
       "title": "Create organization context middleware",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-010"
       ],
@@ -628,13 +628,13 @@
         "Negative case: Request without valid org context returns 400"
       ],
       "startedAt": "2026-01-21T02:01:27.701755+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T02:01:27.701765+00:00"
+      "completedAt": "2026-01-21T02:08:18.210828+00:00",
+      "updatedAt": "2026-01-21T02:08:18.210812+00:00"
     },
     {
       "id": "US-012",
       "title": "Implement Projects CRUD API",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-011"
       ],
@@ -652,7 +652,10 @@
         "Log all mutations to audit log",
         "Example: Create project returns full project object with id",
         "Negative case: Creating project with duplicate slug returns 409"
-      ]
+      ],
+      "startedAt": "2026-01-21T02:08:20.557685+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T02:08:20.557699+00:00"
     },
     {
       "id": "US-013",
