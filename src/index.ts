@@ -3,6 +3,7 @@ import { authMiddleware } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
 import { organizationsRouter } from './routes/organizations.js';
 import { projectsRouter } from './routes/projects.js';
+import { prdsRouter } from './routes/prds.js';
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
@@ -28,6 +29,9 @@ app.use('/api/orgs', organizationsRouter);
 
 // Project routes
 app.use('/api/projects', projectsRouter);
+
+// PRD routes (nested under projects)
+app.use('/api/projects/:projectId/prd', prdsRouter);
 
 export function startServer(): void {
   app.listen(PORT, () => {
