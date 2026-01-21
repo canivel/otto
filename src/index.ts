@@ -1,9 +1,14 @@
 import express, { Request, Response } from 'express';
+import { authMiddleware } from './middleware/auth.js';
+import { authRouter } from './routes/auth.js';
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
 
 app.use(express.json());
+
+// Clerk authentication middleware
+app.use(authMiddleware);
 
 app.get('/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -12,6 +17,9 @@ app.get('/health', (_req: Request, res: Response) => {
 app.get('/', (_req: Request, res: Response) => {
   res.json({ message: 'Otto Cloud API' });
 });
+
+// Auth routes
+app.use('/api/auth', authRouter);
 
 export function startServer(): void {
   app.listen(PORT, () => {

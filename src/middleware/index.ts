@@ -3,4 +3,5 @@
  * Re-export all middleware modules from this file
  */
 
-export {};
+export * from './auth.js';
+export * from './requireAuth.js';

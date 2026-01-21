@@ -540,7 +540,7 @@
     {
       "id": "US-008",
       "title": "Create UsageRecord and AuditLog schemas",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-007"
       ],
@@ -558,13 +558,13 @@
         "Negative case: AuditLog without orgId fails"
       ],
       "startedAt": "2026-01-21T01:27:46.971509+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T01:27:46.971525+00:00"
+      "completedAt": "2026-01-21T01:33:51.727269+00:00",
+      "updatedAt": "2026-01-21T01:33:51.727246+00:00"
     },
     {
       "id": "US-009",
       "title": "Integrate Clerk authentication",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-004"
       ],
@@ -580,7 +580,10 @@
         "Sync endpoint is called after Clerk login to ensure local user exists",
         "Example: Valid Clerk session allows access to protected route",
         "Negative case: Missing/invalid session returns 401 Unauthorized"
-      ]
+      ],
+      "startedAt": "2026-01-21T01:33:54.181865+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T01:33:54.181889+00:00"
     },
     {
       "id": "US-010",

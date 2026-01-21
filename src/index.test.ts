@@ -1,6 +1,30 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
-import { app } from './index.js';
+
+// Mock @clerk/express before importing app
+vi.mock('@clerk/express', () => ({
+  clerkMiddleware: vi.fn(
+    () =>
+      (
+        _req: unknown,
+        _res: unknown,
+        next: () => void
+      ): void =>
+        next()
+  ),
+  clerkClient: {
+    users: {
+      getUser: vi.fn(),
+    },
+  },
+  getAuth: vi.fn(() => ({
+    userId: null,
+    sessionId: null,
+  })),
+}));
+
+// Import app after mocking
+const { app } = await import('./index.js');
 
 describe('Health Check', () => {
   it('should return ok status from /health endpoint', async () => {

@@ -3,4 +3,4 @@
  * Re-export all service modules from this file
  */
 
-export {};
+export * from './userService.js';
