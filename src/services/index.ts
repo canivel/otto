@@ -5,3 +5,4 @@
 
 export * from './userService.js';
 export * from './organizationService.js';
+export * from './k8sService.js';

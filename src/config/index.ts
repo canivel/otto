@@ -3,6 +3,12 @@
  * Loads and validates environment variables
  */
 
+export interface K8sConfig {
+  kubeconfig: string | undefined;
+  namespacePrefix: string;
+  agentImage: string;
+}
+
 export interface Config {
   port: number;
   nodeEnv: string;
@@ -10,6 +16,7 @@ export interface Config {
   isProduction: boolean;
   isTest: boolean;
   redisUrl: string;
+  k8s: K8sConfig;
 }
 
 function getEnvVar(key: string, defaultValue?: string): string {
@@ -18,6 +25,11 @@ function getEnvVar(key: string, defaultValue?: string): string {
     throw new Error(`Missing required environment variable: ${key}`);
   }
   return value;
+}
+
+function getOptionalEnvVar(key: string): string | undefined {
+  const value = process.env[key];
+  return value && value.trim() !== '' ? value : undefined;
 }
 
 function getEnvVarAsNumber(key: string, defaultValue?: number): number {
@@ -45,6 +57,11 @@ export function loadConfig(): Config {
     isProduction: nodeEnv === 'production',
     isTest: nodeEnv === 'test',
     redisUrl: getEnvVar('REDIS_URL', 'redis://localhost:6379'),
+    k8s: {
+      kubeconfig: getOptionalEnvVar('KUBECONFIG'),
+      namespacePrefix: getEnvVar('K8S_NAMESPACE_PREFIX', 'otto-org-'),
+      agentImage: getEnvVar('K8S_AGENT_IMAGE', 'otto-agent-runner:latest'),
+    },
   };
 }
 

@@ -778,7 +778,7 @@
     {
       "id": "US-018",
       "title": "Implement run execution queue with BullMQ",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-017"
       ],
@@ -794,12 +794,15 @@
         "Add job progress tracking",
         "Example: Created run gets picked up by worker within 5 seconds",
         "Negative case: Worker crash doesn't lose the job (BullMQ retries)"
-      ]
+      ],
+      "updatedAt": "2026-01-21T15:31:38.374904+00:00",
+      "completedAt": "2026-01-21T15:31:38.374917+00:00",
+      "startedAt": "2026-01-21T15:31:38.374919+00:00"
     },
     {
       "id": "US-019",
       "title": "Implement Kubernetes pod execution",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-018"
       ],
@@ -816,7 +819,10 @@
         "Pod uses namespace per org for isolation",
         "Example: Creating pod returns pod name for tracking",
         "Negative case: Pod creation failure updates run to failed status"
-      ]
+      ],
+      "startedAt": "2026-01-21T15:31:41.452199+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T15:31:41.452209+00:00"
     },
     {
       "id": "US-020",

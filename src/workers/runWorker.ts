@@ -8,13 +8,20 @@
 import { Worker, Job } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
-import { runs } from '../db/schema/index.js';
+import { runs, projects, type Project } from '../db/schema/index.js';
 import {
   getConnectionOptions,
   type RunJobData,
   type RunJobResult,
   RUN_QUEUE_NAME,
 } from '../queues/runQueue.js';
+import {
+  createRunPod,
+  deletePod,
+  waitForPodCompletion,
+  getOrgNamespace,
+  type PodInfo,
+} from '../services/k8sService.js';
 
 /**
  * Worker instance singleton
@@ -38,6 +45,7 @@ async function updateRunStatus(
     errorMessage?: string;
     tokensUsed?: number;
     commitSha?: string;
+    metadata?: Record<string, unknown>;
   }
 ): Promise<void> {
   const db = getDb();
@@ -48,6 +56,70 @@ async function updateRunStatus(
       ...additionalFields,
     })
     .where(eq(runs.id, runId));
+}
+
+/**
+ * Get project details for a run
+ *
+ * @param projectId - Project ID
+ * @returns Project or null
+ */
+async function getProject(projectId: string): Promise<Project | null> {
+  const db = getDb();
+  const result = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return result[0] ?? null;
+}
+
+/**
+ * Handle pod completion status and update run accordingly
+ *
+ * @param runId - Run ID
+ * @param podInfo - Pod info from K8s
+ * @param startTime - When the run started
+ */
+async function handlePodCompletion(
+  runId: string,
+  podInfo: PodInfo | null,
+  startTime: Date
+): Promise<RunJobResult> {
+  const endTime = new Date();
+  const durationMs = endTime.getTime() - startTime.getTime();
+
+  if (!podInfo) {
+    // Pod was deleted or doesn't exist
+    await updateRunStatus(runId, 'failed', {
+      completedAt: endTime,
+      durationMs,
+      errorMessage: 'Pod not found - may have been deleted',
+    });
+    return { runId, status: 'failed', errorMessage: 'Pod not found', durationMs };
+  }
+
+  if (podInfo.status === 'succeeded') {
+    // Pod completed successfully
+    await updateRunStatus(runId, 'success', {
+      completedAt: endTime,
+      durationMs,
+    });
+    return { runId, status: 'success', durationMs };
+  }
+
+  // Pod failed
+  const containerStatus = podInfo.containerStatuses?.[0];
+  const errorMessage = containerStatus?.reason
+    ?? `Pod failed with phase: ${podInfo.phase}`;
+
+  await updateRunStatus(runId, 'failed', {
+    completedAt: endTime,
+    durationMs,
+    errorMessage,
+  });
+
+  return { runId, status: 'failed', errorMessage, durationMs };
 }
 
 /**
@@ -69,13 +141,15 @@ async function processRunJob(
   // Update progress: job picked up
   await job.updateProgress(10);
 
-  try {
-    // Placeholder for actual agent execution logic
-    // This will be implemented in US-019 (Kubernetes pod execution)
-    // and US-021 (Prompt generation for runs)
+  let podName: string | undefined;
+  let namespace: string | undefined;
 
-    // For now, we simulate the worker picking up the job
-    // and marking it as running with progress updates
+  try {
+    // Get project details to get orgId and repo info
+    const project = await getProject(projectId);
+    if (!project) {
+      throw new Error('Project not found');
+    }
 
     // Update progress: setting up execution environment
     await job.updateProgress(20);
@@ -88,36 +162,82 @@ async function processRunJob(
       attemptNumber: job.attemptsMade + 1,
     });
 
-    // Update progress: execution in progress
-    await job.updateProgress(50);
+    // Get the namespace for cleanup in case of failure
+    namespace = getOrgNamespace(project.orgId);
 
-    // TODO: US-019 will implement actual pod execution here
-    // TODO: US-021 will implement prompt generation here
-    // TODO: US-022 will implement log streaming here
-    // TODO: US-023 will implement git commit on success here
+    // Create K8s pod for the run
+    // Note: Actual prompt generation will be implemented in US-021
+    // For now, we use a placeholder prompt
+    const prompt = `Run story ${storyId ?? 'auto-selected'} for project ${project.name}`;
 
-    // For now, return a placeholder result
-    // Actual implementation will come in future stories
-    const endTime = new Date();
-    const durationMs = endTime.getTime() - startTime.getTime();
+    podName = await createRunPod({
+      runId,
+      orgId: project.orgId,
+      projectId,
+      storyId: storyId ?? null,
+      agent,
+      repoUrl: project.githubRepoUrl ?? '',
+      branch: project.defaultBranch ?? 'main',
+      prompt,
+      envVars: {
+        // Environment variables will be expanded in future stories
+        // to include API keys, etc.
+      },
+    });
 
-    // Update progress: completing
+    // Store pod name in run metadata
+    await updateRunStatus(runId, 'running', {
+      metadata: { podName, namespace },
+    });
+
+    // Update progress: pod created
+    await job.updateProgress(30);
+
+    console.log(`[RunWorker] Created pod ${podName} for run ${runId}`);
+
+    // Wait for pod to complete
+    // This will poll the pod status until it succeeds or fails
+    // TODO: US-022 will implement log streaming while waiting
+    const podInfo = await waitForPodCompletion(
+      podName,
+      namespace,
+      30 * 60 * 1000, // 30 minute timeout
+      5000 // Poll every 5 seconds
+    );
+
+    // Update progress based on pod status
     await job.updateProgress(90);
 
-    // Note: We don't update to 'success' here because the actual
-    // agent execution is not yet implemented. The run stays in
-    // 'running' status until actual execution completes.
-    // Future stories will complete the implementation.
+    // Handle completion and update run status
+    const result = await handlePodCompletion(runId, podInfo, startTime);
+
+    // Clean up pod after completion
+    if (podName && namespace) {
+      try {
+        await deletePod(podName, namespace);
+        console.log(`[RunWorker] Cleaned up pod ${podName}`);
+      } catch (cleanupError) {
+        console.warn(`[RunWorker] Failed to clean up pod ${podName}:`, cleanupError);
+      }
+    }
 
     await job.updateProgress(100);
 
-    return {
-      runId,
-      status: 'success',
-      durationMs,
-    };
+    return result;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+
+    console.error(`[RunWorker] Error processing run ${runId}:`, errorMessage);
+
+    // Clean up pod on error
+    if (podName && namespace) {
+      try {
+        await deletePod(podName, namespace);
+        console.log(`[RunWorker] Cleaned up pod ${podName} after error`);
+      } catch (cleanupError) {
+        console.warn(`[RunWorker] Failed to clean up pod ${podName}:`, cleanupError);
+      }
+    }
 
     // Check if this is a transient failure that should be retried
     const isTransientError = isTransientFailure(error);
