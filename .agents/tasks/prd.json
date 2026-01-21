@@ -732,7 +732,7 @@
     {
       "id": "US-016",
       "title": "Implement repository cloning service",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-015"
       ],
@@ -749,13 +749,13 @@
         "Negative case: Cloning non-existent repo throws clear error"
       ],
       "startedAt": "2026-01-21T15:03:27.867735+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T15:03:27.867744+00:00"
+      "completedAt": "2026-01-21T21:10:33.657829+00:00",
+      "updatedAt": "2026-01-21T21:10:33.657816+00:00"
     },
     {
       "id": "US-017",
       "title": "Create Runs API for starting agent execution",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-014",
         "US-016"
@@ -773,7 +773,10 @@
         "GET /api/projects/:projectId/runs/:runId - get run details",
         "Example: Starting run returns run object with pending status",
         "Negative case: Starting run with no open stories returns 400"
-      ]
+      ],
+      "startedAt": "2026-01-21T21:10:36.023344+00:00",
+      "completedAt": "2026-01-21T21:16:36.052456+00:00",
+      "updatedAt": "2026-01-21T21:16:36.052443+00:00"
     },
     {
       "id": "US-018",
@@ -998,7 +1001,7 @@
     {
       "id": "US-027",
       "title": "Integrate Clerk authentication in frontend",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-026",
         "US-009"
@@ -1017,13 +1020,13 @@
         "Negative case: Unauthenticated user is redirected to login"
       ],
       "startedAt": "2026-01-21T16:56:17.924313+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T16:56:17.924322+00:00"
+      "completedAt": "2026-01-21T17:03:58.521705+00:00",
+      "updatedAt": "2026-01-21T17:03:58.521689+00:00"
     },
     {
       "id": "US-028",
       "title": "Implement organization switcher in frontend",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-027",
         "US-010"
@@ -1039,7 +1042,10 @@
         "Include orgId in API requests via header",
         "Example: Switching org updates project list to new org's projects",
         "Negative case: User with no orgs sees prompt to create one"
-      ]
+      ],
+      "startedAt": "2026-01-21T17:04:00.878275+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T21:16:38.396934+00:00"
     },
     {
       "id": "US-029",
@@ -1301,7 +1307,7 @@
     {
       "id": "US-041",
       "title": "Integrate Stripe for billing",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-010"
       ],
@@ -1319,12 +1325,15 @@
         "Store stripeCustomerId on Organization record",
         "Example: Creating org also creates Stripe customer",
         "Negative case: Stripe API error returns 500 with message"
-      ]
+      ],
+      "startedAt": "2026-01-21T18:31:58.347037+00:00",
+      "completedAt": "2026-01-21T18:45:38.543079+00:00",
+      "updatedAt": "2026-01-21T18:45:38.543066+00:00"
     },
     {
       "id": "US-042",
       "title": "Implement usage tracking and metered billing",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-041",
         "US-023"
@@ -1341,12 +1350,15 @@
         "Create GET /api/orgs/:orgId/usage endpoint",
         "Example: Completed run creates usage record and reports to Stripe",
         "Negative case: Failed run still tracks partial token usage"
-      ]
+      ],
+      "startedAt": "2026-01-21T18:45:40.918330+00:00",
+      "completedAt": "2026-01-21T18:57:41.784333+00:00",
+      "updatedAt": "2026-01-21T18:57:41.784313+00:00"
     },
     {
       "id": "US-043",
       "title": "Implement Billing page in frontend",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-042"
       ],
@@ -1362,12 +1374,15 @@
         "Display usage chart over time",
         "Example: Usage updates after each run completes",
         "Negative case: No payment method shows setup prompt"
-      ]
+      ],
+      "startedAt": "2026-01-21T18:57:44.096386+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T21:32:01.203183+00:00"
     },
     {
       "id": "US-044",
       "title": "Implement API Keys management",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-011"
       ],
@@ -1385,12 +1400,15 @@
         "Support both Clerk session and API key auth",
         "Example: Creating key returns full key, listing shows masked",
         "Negative case: Revoked key returns 401"
-      ]
+      ],
+      "startedAt": "2026-01-21T20:48:48.770444+00:00",
+      "completedAt": "2026-01-21T21:41:46.049480+00:00",
+      "updatedAt": "2026-01-21T21:41:46.049460+00:00"
     },
     {
       "id": "US-045",
       "title": "Implement User Settings page",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-044"
       ],
@@ -1405,12 +1423,15 @@
         "Store preferences in localStorage and user metadata",
         "Example: Creating API key shows it once for copying",
         "Negative case: Revoking last key shows warning"
-      ]
+      ],
+      "startedAt": "2026-01-21T21:41:48.431076+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T21:41:48.431089+00:00"
     },
     {
       "id": "US-046",
       "title": "Implement Webhooks management",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-012"
       ],
@@ -1426,7 +1447,10 @@
         "Retry failed deliveries with exponential backoff",
         "Example: Run completion triggers webhook delivery",
         "Negative case: Invalid URL returns 400 on create"
-      ]
+      ],
+      "startedAt": "2026-01-21T20:50:57.116378+00:00",
+      "completedAt": "2026-01-21T21:05:50.469658+00:00",
+      "updatedAt": "2026-01-21T21:05:50.469635+00:00"
     },
     {
       "id": "US-047",

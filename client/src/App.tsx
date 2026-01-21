@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
 import { BillingPage } from './pages/BillingPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { UserButton } from './components/UserButton'
 import { OrgSwitcher, NoOrgPrompt } from './components/OrgSwitcher'
 import { OrgProvider } from './contexts/OrgContext'
@@ -75,12 +76,20 @@ function HomePage() {
         </div>
         <div className="flex items-center gap-4">
           {hasOrg && (
-            <Link
-              to="/billing"
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Billing
-            </Link>
+            <>
+              <Link
+                to="/billing"
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Billing
+              </Link>
+              <Link
+                to="/settings"
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Settings
+              </Link>
+            </>
           )}
           {hasOrg && orgName && (
             <span className="text-sm text-muted-foreground">
@@ -178,6 +187,14 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <BillingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
             </ProtectedRoute>
           }
         />

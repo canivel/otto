@@ -151,3 +151,28 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: e2483d2 feat(US-041): Integrate Stripe for billing
 - Key files: src/services/stripeService.ts, src/routes/stripe.ts, src/config/index.ts, src/services/organizationService.ts
 - Notes: Stripe v20+ with Billing Meters API. createCustomer/getOrCreateCustomer, createCheckoutSession, createUsageRecord (meter events). Org sync auto-creates Stripe customer. POST /api/stripe/checkout, /webhook endpoints.
+
+### US-042: Implement usage tracking and metered billing
+- Commit: 9c6bc08 feat(US-042): Implement usage tracking and metered billing
+- Key files: src/services/usageService.ts, src/routes/usage.ts, src/workers/runWorker.ts
+- Notes: Records usage after run completion. Tracks tokens/cost, reports to Stripe via meter events. GET /api/orgs/:orgId/usage endpoint with aggregation. Failed runs track partial usage.
+
+### US-046: Implement Webhooks management
+- Commit: e30cdb8 feat(US-046): Implement Webhooks management
+- Key files: src/services/webhookService.ts, src/routes/webhooks.ts
+- Notes: CRUD for webhooks under /api/projects/:projectId/webhooks. HMAC-SHA256 signature verification. Exponential backoff retry (3 attempts). Events: run.started, run.completed, run.failed, story.completed.
+
+### US-028: Implement organization switcher in frontend
+- Commit: e7ff187 feat(US-028): Implement organization switcher in frontend
+- Key files: client/src/components/OrgSwitcher.tsx, client/src/contexts/OrgContext.tsx, client/src/lib/api.ts
+- Notes: Clerk OrganizationSwitcher integration. OrgContext syncs to /api/orgs/sync on org switch. API client adds x-org-id header. NoOrgPrompt for users without orgs.
+
+### US-044: Implement API Keys management
+- Commit: e662dc1 feat(US-044): Implement API Keys management
+- Key files: src/services/apiKeyService.ts, src/routes/apiKeys.ts, src/middleware/apiKeyAuth.ts
+- Notes: Secure API key generation (otto_ prefix, 256-bit entropy). SHA-256 hash stored, full key shown once. GET/POST/DELETE /api/api-keys. Dual-auth middleware supports Clerk + API key.
+
+### US-043: Implement Billing page in frontend
+- Commit: dec833d feat(US-043): Implement Billing page in frontend
+- Key files: client/src/pages/BillingPage.tsx, client/src/components/ui/{card,table,skeleton,button}.tsx
+- Notes: Billing page with usage summary cards, payment method display (masked), Stripe checkout integration, invoices table with download links, 7-day usage chart. No payment method shows setup prompt.

@@ -4,7 +4,8 @@
   "description": "Minimal, file-based agent loop for autonomous coding. Inspired by @iannuttall/ralph with improved Claude support, dashboard, and first-run configuration.",
   "type": "module",
   "bin": {
-    "otto": "bin/otto.cjs"
+    "otto": "bin/otto.cjs",
+    "otto-watch": "bin/otto-watch.cjs"
   },
   "scripts": {
     "start": "node dist/index.js",

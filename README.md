@@ -9,6 +9,8 @@ Otto is a minimal, file-based agent loop for autonomous coding. Each iteration s
 ### Core Capabilities
 
 - **Web Dashboard** - Real-time monitoring UI for multiple projects (`otto dashboard`)
+- **Watchdog Mode** - Auto-detects hung processes and restarts (`otto-watch`)
+- **Rate Limit Handling** - Detects Claude rate limits and auto-waits until reset
 - **Automatic Retry** - Transient errors (API timeouts, rate limits) trigger automatic retries with exponential backoff
 - **Story Blocking** - Stories that fail repeatedly are automatically blocked to prevent infinite loops
 - **Git Cleanup** - Failed iterations automatically clean up uncommitted changes
@@ -94,6 +96,7 @@ Otto Configuration
 | `otto ping` | Health check for agent connectivity |
 | `otto log "<message>"` | Append to activity log |
 | `otto dashboard` | Start the Otto dashboard web server |
+| `otto-watch [n]` | Run build with watchdog (auto-restart on hang) |
 | `otto help` | Show help message |
 
 ### Options
@@ -208,6 +211,60 @@ The build loop automatically updates story status:
 | `blocked` | Too many failures (with `blockedReason`) |
 
 If a loop crashes while a story is `in_progress`, set `STALE_SECONDS` in config to auto-reopen stalled stories.
+
+## Watchdog Mode
+
+For long-running builds, use `otto-watch` to automatically detect and recover from hung processes:
+
+```bash
+# Run with watchdog (auto-restart on hang)
+otto-watch 50
+
+# Custom timeout (20 minutes instead of default 15)
+otto-watch 50 --timeout 20
+```
+
+### How It Works
+
+1. **Monitors activity** - Watches `.otto/activity.log` for changes
+2. **Detects hangs** - If no log activity for 15 minutes (configurable), assumes the agent is stuck
+3. **Auto-restarts** - Kills the stuck process and restarts Otto
+4. **Rate limit aware** - Won't restart if waiting for a rate limit reset
+5. **Max restarts** - Gives up after 10 consecutive restarts
+
+### Example Output
+
+```
+╔═══════════════════════════════════════════════════════════════╗
+║  Otto Watchdog
+║  - Auto-restarts on hang (no activity for 15 min)
+║  - Max restarts: 10
+║  - Press Ctrl+C to stop
+╚═══════════════════════════════════════════════════════════════╝
+
+  [Watchdog] No activity for 5m, restart in 10m if no change
+```
+
+## Rate Limit Handling
+
+Otto automatically detects Claude's rate limit messages and waits for the reset:
+
+```
+You've hit your limit · resets 10pm (America/New_York)
+
+╔═══════════════════════════════════════════════════════════════════════╗
+║  RATE LIMIT HIT - Waiting for reset
+║  Will resume at: 22:01:00 (in 2h 30m 0s)
+╚═══════════════════════════════════════════════════════════════════════╝
+
+  Waiting... 2h 29m 0s remaining
+```
+
+Features:
+- Parses reset time from Claude's message
+- Shows countdown with estimated resume time
+- Automatically resumes when the limit resets
+- Doesn't count rate limits against retry attempts
 
 ## Error Handling & Retry
 
