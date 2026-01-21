@@ -1,3 +1,4 @@
+import { createServer, Server as HttpServer } from 'http';
 import express, { Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
@@ -7,9 +8,13 @@ import { prdsRouter } from './routes/prds.js';
 import { storiesRouter } from './routes/stories.js';
 import { githubRouter } from './routes/github.js';
 import { runsRouter } from './routes/runs.js';
+import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
+
+// Create HTTP server for both Express and WebSocket
+const httpServer: HttpServer = createServer(app);
 
 app.use(express.json());
 
@@ -45,14 +50,26 @@ app.use('/api/github', githubRouter);
 // Run routes (nested under projects)
 app.use('/api/projects/:projectId/runs', runsRouter);
 
-export function startServer(): void {
-  app.listen(PORT, () => {
+export function startServer(): HttpServer {
+  // Initialize WebSocket server attached to HTTP server
+  initWebSocketServer(httpServer);
+
+  httpServer.listen(PORT, () => {
     // eslint-disable-next-line no-console
     console.log(`Server running on port ${PORT}`);
+    // eslint-disable-next-line no-console
+    console.log(`WebSocket server available at ws://localhost:${PORT}/ws`);
   });
+
+  return httpServer;
 }
 
-export { app };
+export function stopServer(): void {
+  closeWebSocketServer();
+  httpServer.close();
+}
+
+export { app, httpServer };
 
 // Start server if running directly
 if (import.meta.url === `file://${process.argv[1]}`) {
