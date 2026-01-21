@@ -7,6 +7,7 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - vitest for testing with supertest for HTTP endpoint tests
 - Express server exports `app` for testing, `startServer()` for production
 - Drizzle schema files use .js extensions in imports (NodeNext module resolution), db scripts use tsx
+- BullMQ uses connection URL string (not Redis instance) to avoid ioredis version conflicts
 
 ---
 
@@ -94,3 +95,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 284da65 feat(US-017): Create Runs API for starting agent execution
 - Key files: src/services/runService.ts, src/routes/runs.ts
 - Notes: POST/GET /api/projects/:projectId/runs endpoints. Auto-selects next open story with dependency resolution. Returns 400 when no open stories. Status filtering and pagination supported.
+
+### US-018: Implement run execution queue with BullMQ
+- Commit: f5a28bf feat(US-018): Implement run execution queue with BullMQ
+- Key files: src/queues/runQueue.ts, src/workers/runWorker.ts, src/config/index.ts
+- Notes: BullMQ queue with exponential backoff retry (3 attempts). Worker updates run status to 'running'. Job progress tracking (0-100%). Queue job on run creation.
