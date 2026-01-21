@@ -8,6 +8,13 @@
       "when": 1768957515404,
       "tag": "0000_cold_golden_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1768957946199,
+      "tag": "0001_broken_sharon_ventura",
+      "breakpoints": true
     }
   ]
 }

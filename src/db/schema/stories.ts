@@ -1,0 +1,43 @@
+/**
+ * Story schema
+ * Represents individual stories extracted from a PRD
+ */
+
+import { pgTable, uuid, varchar, text, timestamp, pgEnum, index, unique } from 'drizzle-orm/pg-core';
+import { prds } from './prds.js';
+
+/**
+ * Story status enum
+ */
+export const storyStatusEnum = pgEnum('story_status', ['open', 'in_progress', 'done', 'blocked']);
+
+/**
+ * Stories table
+ * Stores individual stories linked to PRDs
+ */
+export const stories = pgTable(
+  'stories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    prdId: uuid('prd_id')
+      .notNull()
+      .references(() => prds.id, { onDelete: 'cascade' }),
+    storyId: varchar('story_id', { length: 50 }).notNull(), // e.g., "US-001"
+    title: varchar('title', { length: 500 }).notNull(),
+    description: text('description'),
+    status: storyStatusEnum('status').notNull().default('open'),
+    dependsOn: text('depends_on').array(), // Array of story IDs like ["US-001", "US-002"]
+    acceptanceCriteria: text('acceptance_criteria').array(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('stories_prd_id_idx').on(table.prdId),
+    index('stories_story_id_idx').on(table.storyId),
+    index('stories_status_idx').on(table.status),
+    unique('stories_prd_story_id_unique').on(table.prdId, table.storyId),
+  ]
+);
+
+export type Story = typeof stories.$inferSelect;
+export type NewStory = typeof stories.$inferInsert;
