@@ -110,3 +110,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: cb89a65 feat(US-020): Create agent execution container images
 - Key files: docker/agent-runner/Dockerfile, docker/agent-runner/entrypoint.sh, docker/agent-runner/README.md
 - Notes: Dockerfile with Node.js 20, Python 3, git, build tools. Installs Claude CLI and OpenAI SDK. Entrypoint validates API keys. Runs as non-root user (UID 1000).
+
+### US-021: Implement prompt generation for runs
+- Commit: 8128717 feat(US-021): Implement prompt generation for runs
+- Key files: src/services/promptService.ts, src/workers/runWorker.ts
+- Notes: generatePrompt function with project context, story, acceptance criteria, quality gates, recent progress. StoryValidationError for missing data. Prompt stored in run metadata.
