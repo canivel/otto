@@ -707,7 +707,7 @@
     {
       "id": "US-015",
       "title": "Set up GitHub App integration",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-011"
       ],
@@ -726,13 +726,13 @@
         "Negative case: Accessing repo without installation returns 403"
       ],
       "startedAt": "2026-01-21T14:53:26.494366+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-21T14:53:26.494375+00:00"
+      "completedAt": "2026-01-21T15:03:25.593053+00:00",
+      "updatedAt": "2026-01-21T15:03:25.593041+00:00"
     },
     {
       "id": "US-016",
       "title": "Implement repository cloning service",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-015"
       ],
@@ -747,7 +747,10 @@
         "Store clone paths in a map for cleanup tracking",
         "Example: cloneRepo returns path to cloned repository",
         "Negative case: Cloning non-existent repo throws clear error"
-      ]
+      ],
+      "startedAt": "2026-01-21T15:03:27.867735+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T15:03:27.867744+00:00"
     },
     {
       "id": "US-017",
