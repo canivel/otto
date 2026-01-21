@@ -1026,7 +1026,7 @@
     {
       "id": "US-028",
       "title": "Implement organization switcher in frontend",
-      "status": "in_progress",
+      "status": "open",
       "dependsOn": [
         "US-027",
         "US-010"
@@ -1358,7 +1358,7 @@
     {
       "id": "US-043",
       "title": "Implement Billing page in frontend",
-      "status": "in_progress",
+      "status": "open",
       "dependsOn": [
         "US-042"
       ],
@@ -1408,7 +1408,7 @@
     {
       "id": "US-045",
       "title": "Implement User Settings page",
-      "status": "in_progress",
+      "status": "open",
       "dependsOn": [
         "US-044"
       ],
@@ -1470,12 +1470,15 @@
         "Danger Zone: delete project (with confirmation)",
         "Example: Adding webhook shows it in list",
         "Negative case: Deleting project requires typing name to confirm"
-      ]
+      ],
+      "startedAt": "2026-01-21T21:58:31.616057+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T21:58:31.616066+00:00"
     },
     {
       "id": "US-048",
       "title": "Create CLI package structure",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-001"
       ],
@@ -1492,7 +1495,10 @@
         "Set up build to output to cli/dist",
         "Example: `npx @otto-cloud/cli --help` shows available commands",
         "Negative case: Unknown command shows help with error"
-      ]
+      ],
+      "startedAt": "2026-01-21T21:58:33.677506+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-21T21:58:33.677516+00:00"
     },
     {
       "id": "US-049",
