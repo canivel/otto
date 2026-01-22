@@ -16,10 +16,12 @@ import {
   updateWebhook,
   deleteWebhook,
   getDeliveryHistory,
+  deliverWebhook,
   WEBHOOK_EVENTS,
   type CreateWebhookData,
   type UpdateWebhookData,
   type AuditContext,
+  type WebhookPayload,
 } from '../services/webhookService.js';
 
 // Router with mergeParams to access :projectId from parent route
@@ -499,6 +501,74 @@ router.get(
   requireOrgContext,
   (req: Request, res: Response): void => {
     void getDeliveriesHandler(req, res);
+  }
+);
+
+/**
+ * POST /api/projects/:projectId/webhooks/:id/test
+ * Send a test payload to the webhook
+ */
+async function testWebhookHandler(req: Request, res: Response): Promise<void> {
+  try {
+    if (!(await validateProject(req, res))) return;
+
+    const { projectId, id } = req.params;
+
+    if (!id) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Webhook ID is required',
+      });
+      return;
+    }
+
+    // Verify webhook belongs to project
+    const webhook = await getWebhookByIdInProject(id, projectId!);
+    if (!webhook) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Webhook not found',
+      });
+      return;
+    }
+
+    // Create test payload
+    const testPayload: WebhookPayload = {
+      event: 'run.completed' as const,
+      timestamp: new Date().toISOString(),
+      data: {
+        test: true,
+        message: 'This is a test webhook delivery from Otto Cloud',
+        webhookId: webhook.id,
+        projectId: webhook.projectId,
+      },
+    };
+
+    // Deliver the test webhook
+    const result = await deliverWebhook(webhook, testPayload);
+
+    res.status(200).json({
+      success: result.success,
+      deliveryId: result.deliveryId,
+      responseStatus: result.responseStatus,
+      responseBody: result.responseBody,
+      error: result.error,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Failed to test webhook';
+    res.status(500).json({
+      error: 'TestFailed',
+      message,
+    });
+  }
+}
+
+router.post(
+  '/:id/test',
+  requireOrgContext,
+  (req: Request, res: Response): void => {
+    void testWebhookHandler(req, res);
   }
 );
 

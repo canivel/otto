@@ -1284,11 +1284,25 @@ for i in $(seq 1 "$MAX_ITERATIONS"); do
       CMD_STATUS=0
     else
       # Run agent - capture output to log file while displaying to terminal
-      # Note: On some systems, piping through tee can cause buffering issues
-      # with interactive CLIs like Claude. If you see no output, the agent
-      # is still running - check the log file for captured output.
-      run_agent "$PROMPT_RENDERED" 2>&1 | tee "$LOG_FILE"
-      CMD_STATUS=${PIPESTATUS[0]}
+      # Use unbuffer/stdbuf if available to avoid buffering issues with tee
+      if command -v unbuffer >/dev/null 2>&1; then
+        unbuffer run_agent "$PROMPT_RENDERED" 2>&1 | tee "$LOG_FILE"
+        CMD_STATUS=${PIPESTATUS[0]}
+      elif command -v stdbuf >/dev/null 2>&1; then
+        stdbuf -oL -eL bash -c "$(declare -f run_agent); run_agent '$PROMPT_RENDERED'" 2>&1 | tee "$LOG_FILE"
+        CMD_STATUS=${PIPESTATUS[0]}
+      else
+        # Fallback for Windows/MINGW: use process substitution with tee
+        # The script command isn't available, so we use a temp file for exit status
+        local exit_file="$TMP_DIR/exit-status-$$"
+        ( run_agent "$PROMPT_RENDERED" 2>&1; echo $? > "$exit_file" ) | tee "$LOG_FILE"
+        if [ -f "$exit_file" ]; then
+          CMD_STATUS=$(cat "$exit_file")
+          rm -f "$exit_file"
+        else
+          CMD_STATUS=1
+        fi
+      fi
     fi
     set -e
 

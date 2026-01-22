@@ -2,6 +2,9 @@
 # All paths are relative to repo root unless absolute.
 # Uncomment and edit as needed.
 
+# Set Claude as the default agent (codex is not installed)
+DEFAULT_AGENT="claude"
+
 # PRD_PATH=".agents/tasks/prd.json"
 # PROGRESS_PATH=".otto/progress.md"
 # GUARDRAILS_PATH=".otto/guardrails.md"
