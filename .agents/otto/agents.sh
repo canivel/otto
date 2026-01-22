@@ -3,10 +3,10 @@
 
 AGENT_CODEX_CMD="codex exec --yolo --skip-git-repo-check -"
 AGENT_CODEX_INTERACTIVE_CMD="codex --yolo {prompt}"
-# Claude CLI: Use {prompt} placeholder for file-based input
+# Claude CLI: Use stream wrapper for real-time output
 # The -p (print) mode buffers output until complete, which looks like hanging
-# Instead, use interactive mode with prompt file which shows real-time output
-AGENT_CLAUDE_CMD="claude --dangerously-skip-permissions {prompt}"
+# The claude-stream.sh wrapper parses stream-json for real-time visibility
+AGENT_CLAUDE_CMD=".agents/otto/claude-stream.sh {prompt}"
 AGENT_CLAUDE_INTERACTIVE_CMD="claude --dangerously-skip-permissions -"
 AGENT_DROID_CMD="droid exec --skip-permissions-unsafe -f {prompt}"
 AGENT_DROID_INTERACTIVE_CMD="droid --skip-permissions-unsafe {prompt}"
