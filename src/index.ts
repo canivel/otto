@@ -13,6 +13,7 @@ import { usageRouter } from './routes/usage.js';
 import { billingRouter } from './routes/billing.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { apiKeysRouter } from './routes/apiKeys.js';
+import { deviceRouter } from './routes/device.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 
 const app = express();
@@ -69,6 +70,9 @@ app.use('/api/projects/:projectId/webhooks', webhooksRouter);
 
 // API keys routes
 app.use('/api/api-keys', apiKeysRouter);
+
+// Device authentication routes (for CLI)
+app.use('/api/auth/device', deviceRouter);
 
 export function startServer(): HttpServer {
   // Initialize WebSocket server attached to HTTP server

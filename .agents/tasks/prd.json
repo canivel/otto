@@ -1458,7 +1458,7 @@
     {
       "id": "US-047",
       "title": "Implement Project Settings page with webhooks",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-046"
       ],
@@ -1475,8 +1475,8 @@
         "Negative case: Deleting project requires typing name to confirm"
       ],
       "startedAt": "2026-01-22T23:05:58.825444+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-22T23:05:58.825457+00:00"
+      "completedAt": "2026-01-22T23:10:43.180882+00:00",
+      "updatedAt": "2026-01-22T23:10:43.180858+00:00"
     },
     {
       "id": "US-048",
@@ -1506,7 +1506,7 @@
     {
       "id": "US-049",
       "title": "Implement CLI authentication with device flow",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-048",
         "US-044"
@@ -1524,9 +1524,9 @@
         "Example: `otto-cloud login` opens browser and completes auth",
         "Negative case: Expired device code shows error with retry option"
       ],
-      "startedAt": null,
+      "startedAt": "2026-01-22T23:10:45.557941+00:00",
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:37.676431+00:00"
+      "updatedAt": "2026-01-22T23:10:45.557950+00:00"
     },
     {
       "id": "US-050",
