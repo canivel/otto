@@ -1531,7 +1531,7 @@
     {
       "id": "US-050",
       "title": "Implement CLI project commands",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-049"
       ],
@@ -1549,13 +1549,13 @@
         "Negative case: Not authenticated shows login prompt"
       ],
       "startedAt": "2026-01-22T23:21:29.593630+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-22T23:21:29.593644+00:00"
+      "completedAt": "2026-01-22T23:30:25.268134+00:00",
+      "updatedAt": "2026-01-22T23:30:25.268120+00:00"
     },
     {
       "id": "US-051",
       "title": "Implement CLI run commands",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-050"
       ],
@@ -1572,7 +1572,10 @@
         "Show progress spinner while run is executing",
         "Example: `otto-cloud runs start` begins run and shows live output",
         "Negative case: Run failure shows error and non-zero exit code"
-      ]
+      ],
+      "startedAt": "2026-01-22T23:30:27.724852+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-22T23:30:27.724861+00:00"
     },
     {
       "id": "US-052",

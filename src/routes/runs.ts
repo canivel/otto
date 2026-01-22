@@ -17,6 +17,7 @@ import {
   type AgentType,
   type RunStatus,
 } from '../services/runService.js';
+import { getRunLogs } from '../services/runLogService.js';
 
 const router = Router({ mergeParams: true });
 
@@ -317,6 +318,87 @@ router.post('/', requireOrgContext, (req: Request, res: Response): void => {
 
 router.get('/:runId', requireOrgContext, (req: Request, res: Response): void => {
   void getRunHandler(req, res);
+});
+
+/**
+ * GET /api/projects/:projectId/runs/:runId/logs
+ * Get run logs with pagination
+ * Query params: limit (default 100), offset (default 0), order (asc|desc, default asc)
+ */
+async function getRunLogsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { org } = orgReq;
+    const { projectId, runId } = req.params;
+
+    if (!projectId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    if (!runId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Run ID is required',
+      });
+      return;
+    }
+
+    // Verify project exists and belongs to org
+    const project = await getProjectByIdInOrg(projectId, org.id);
+    if (!project) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Project not found',
+      });
+      return;
+    }
+
+    // Verify run exists and belongs to project
+    const run = await getRunByIdInProject(runId, projectId);
+    if (!run) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Run not found',
+      });
+      return;
+    }
+
+    // Parse pagination params
+    const limit = Math.min(Math.max(parseInt(req.query['limit'] as string) || 100, 1), 1000);
+    const offset = Math.max(parseInt(req.query['offset'] as string) || 0, 0);
+    const order = (req.query['order'] as string) === 'desc' ? 'desc' : 'asc';
+
+    const result = await getRunLogs(runId, { limit, offset, order });
+
+    res.status(200).json({
+      logs: result.logs.map((l) => ({
+        id: l.id,
+        timestamp: l.timestamp.toISOString(),
+        type: l.type,
+        content: l.content,
+      })),
+      pagination: {
+        total: result.total,
+        limit: result.limit,
+        offset: result.offset,
+        hasMore: result.hasMore,
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to get run logs';
+    res.status(500).json({
+      error: 'GetLogsFailed',
+      message,
+    });
+  }
+}
+
+router.get('/:runId/logs', requireOrgContext, (req: Request, res: Response): void => {
+  void getRunLogsHandler(req, res);
 });
 
 export { router as runsRouter };
