@@ -1066,9 +1066,9 @@
         "Example: Clicking nav item navigates to correct page",
         "Negative case: Layout renders correctly at various viewport sizes"
       ],
-      "startedAt": "2026-01-22T17:21:02.585640+00:00",
+      "startedAt": "2026-01-22T22:46:18.362413+00:00",
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:21:02.585653+00:00"
+      "updatedAt": "2026-01-22T22:46:18.362422+00:00"
     },
     {
       "id": "US-030",
@@ -1361,7 +1361,7 @@
     {
       "id": "US-043",
       "title": "Implement Billing page in frontend",
-      "status": "blocked",
+      "status": "in_progress",
       "dependsOn": [
         "US-042"
       ],
@@ -1378,10 +1378,9 @@
         "Example: Usage updates after each run completes",
         "Negative case: No payment method shows setup prompt"
       ],
-      "startedAt": "2026-01-22T17:24:02.692460+00:00",
+      "startedAt": "2026-01-22T23:01:52.604636+00:00",
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:04.047916+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T23:01:52.604651+00:00"
     },
     {
       "id": "US-044",
@@ -1412,7 +1411,7 @@
     {
       "id": "US-045",
       "title": "Implement User Settings page",
-      "status": "blocked",
+      "status": "done",
       "dependsOn": [
         "US-044"
       ],
@@ -1428,10 +1427,9 @@
         "Example: Creating API key shows it once for copying",
         "Negative case: Revoking last key shows warning"
       ],
-      "startedAt": "2026-01-22T17:24:13.751903+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:15.093357+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "startedAt": "2026-01-22T23:01:54.590681+00:00",
+      "completedAt": "2026-01-22T23:05:56.463893+00:00",
+      "updatedAt": "2026-01-22T23:05:56.463876+00:00"
     },
     {
       "id": "US-046",
@@ -1460,7 +1458,7 @@
     {
       "id": "US-047",
       "title": "Implement Project Settings page with webhooks",
-      "status": "blocked",
+      "status": "in_progress",
       "dependsOn": [
         "US-046"
       ],
@@ -1476,10 +1474,9 @@
         "Example: Adding webhook shows it in list",
         "Negative case: Deleting project requires typing name to confirm"
       ],
-      "startedAt": "2026-01-22T17:24:24.881215+00:00",
+      "startedAt": "2026-01-22T23:05:58.825444+00:00",
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:26.291024+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T23:05:58.825457+00:00"
     },
     {
       "id": "US-048",
@@ -1509,7 +1506,7 @@
     {
       "id": "US-049",
       "title": "Implement CLI authentication with device flow",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-048",
         "US-044"
@@ -1527,10 +1524,9 @@
         "Example: `otto-cloud login` opens browser and completes auth",
         "Negative case: Expired device code shows error with retry option"
       ],
-      "startedAt": "2026-01-22T17:24:36.184208+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:37.676431+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:24:37.676431+00:00"
     },
     {
       "id": "US-050",
@@ -1600,7 +1596,7 @@
     {
       "id": "US-053",
       "title": "Implement web browsing capability for agents",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-020"
       ],
@@ -1617,15 +1613,14 @@
         "Example: Agent can fetch and read documentation pages",
         "Negative case: Attempting to access internal URLs fails"
       ],
-      "startedAt": "2026-01-22T17:24:47.784442+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:49.256112+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:24:49.256112+00:00"
     },
     {
       "id": "US-054",
       "title": "Implement artifact storage with S3-compatible storage",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-006"
       ],
@@ -1643,15 +1638,14 @@
         "Example: Run artifacts are accessible via presigned URLs",
         "Negative case: Accessing artifact from different org returns 403"
       ],
-      "startedAt": "2026-01-22T17:24:59.041344+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:00.552816+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:25:00.552816+00:00"
     },
     {
       "id": "US-055",
       "title": "Implement landing page",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-026"
       ],
@@ -1669,15 +1663,14 @@
         "Example: Landing page loads without authentication",
         "Negative case: Authenticated users redirected to dashboard"
       ],
-      "startedAt": "2026-01-22T17:25:10.547246+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:12.067128+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:25:12.067128+00:00"
     },
     {
       "id": "US-056",
       "title": "Add comprehensive error handling and logging",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-002"
       ],
@@ -1695,10 +1688,9 @@
         "Example: API error returns formatted JSON with request ID",
         "Negative case: Unhandled error logs stack trace but returns generic message"
       ],
-      "startedAt": "2026-01-22T17:25:22.149149+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:23.742611+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:25:23.742611+00:00"
     },
     {
       "id": "US-057",
@@ -1725,7 +1717,7 @@
     {
       "id": "US-058",
       "title": "Implement health checks and monitoring endpoints",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-003"
       ],
@@ -1742,15 +1734,14 @@
         "Example: /health/ready returns 200 when all dependencies up",
         "Negative case: DB down causes /health/ready to return 503"
       ],
-      "startedAt": "2026-01-22T17:25:33.774280+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:35.257629+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:25:35.257629+00:00"
     },
     {
       "id": "US-059",
       "title": "Add Docker Compose for local development",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-003"
       ],
@@ -1767,15 +1758,14 @@
         "Example: `docker-compose up` starts all dependencies",
         "Negative case: Missing Docker shows clear error message"
       ],
-      "startedAt": "2026-01-22T17:25:45.178626+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:46.592065+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:25:46.592065+00:00"
     },
     {
       "id": "US-060",
       "title": "Create CI/CD pipeline with GitHub Actions",
-      "status": "blocked",
+      "status": "open",
       "dependsOn": [
         "US-001"
       ],
@@ -1792,10 +1782,9 @@
         "Example: PR passes all checks before merge allowed",
         "Negative case: Lint error fails the CI pipeline"
       ],
-      "startedAt": "2026-01-22T17:25:56.444409+00:00",
+      "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:57.935953+00:00",
-      "blockedReason": "No completion signal after 3 attempts"
+      "updatedAt": "2026-01-22T17:25:57.935953+00:00"
     }
   ]
 }

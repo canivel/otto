@@ -192,3 +192,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 09a83b2 feat(US-047): Implement Project Settings page with webhooks
 - Key files: client/src/components/ProjectSettings.tsx, src/routes/webhooks.ts, client/src/components/ui/{badge,select,textarea}.tsx
 - Notes: Three tabs - General (name/description/agent), Webhooks (CRUD + test + delivery history), Danger Zone (delete with name confirmation). Added test webhook endpoint.
+
+### US-029: Create main app layout and navigation
+- Commit: d90c122 feat(US-029): Create main app layout and navigation
+- Key files: client/src/layouts/AppLayout.tsx, PublicLayout.tsx, client/src/components/ui/tooltip.tsx
+- Notes: Collapsible sidebar with Dashboard, Projects, Team, Billing, Settings nav items. Header with org switcher and user button. Dark mode toggle with localStorage persistence. PublicLayout for login/signup pages.

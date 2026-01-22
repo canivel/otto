@@ -92,12 +92,19 @@ Add a **brief** summary (3-5 lines max) after completing a story. Keep only esse
 
 **Important:** Detailed logs (verification output, full file lists, learnings) go in {{RUN_META_PATH}}, NOT in progress.md. The progress log should stay under 100 lines total.
 
-## Completion Signal
-Only output the completion signal when the **selected story** is fully complete and verified.
-When the selected story is complete, output:
+## Completion Signal (CRITICAL)
+You MUST output the completion signal when the story is done. The loop depends on this signal.
+
+**Before outputting the signal, verify:**
+1. All acceptance criteria are implemented
+2. `npm run typecheck` passes (if TypeScript project)
+3. `npm run build` passes (if build script exists)
+4. Changes are committed
+
+When all verification passes, output EXACTLY this (on its own line):
 <promise>COMPLETE</promise>
 
-Otherwise, end normally without the signal.
+**Important:** If you don't output this signal, the story will be marked as incomplete and retried. Always output the signal when you've finished the work, even if you're unsure about some details.
 
 ## Additional Guardrails
 - When authoring documentation, capture the why (tests + implementation intent).

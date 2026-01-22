@@ -7,6 +7,11 @@
 
 set -euo pipefail
 
+# Disable MSYS/Git Bash path conversion - prevents Windows paths like F:/foo
+# from being misinterpreted as shared library paths (fixes "cannot open shared object" errors)
+export MSYS_NO_PATHCONV=1
+export MSYS2_ARG_CONV_EXCL="*"
+
 PROMPT_FILE="${1:-}"
 
 if [ -z "$PROMPT_FILE" ] || [ ! -f "$PROMPT_FILE" ]; then

@@ -124,6 +124,7 @@ GUARDRAILS_REF="${GUARDRAILS_REF:-$DEFAULT_GUARDRAILS_REF}"
 CONTEXT_REF="${CONTEXT_REF:-$DEFAULT_CONTEXT_REF}"
 ACTIVITY_CMD="${ACTIVITY_CMD:-$DEFAULT_ACTIVITY_CMD}"
 AGENT_CMD="${AGENT_CMD:-$DEFAULT_AGENT_CMD}"
+export AGENT_CMD  # Export so subshells (bash -c) can access it
 MAX_ITERATIONS="${MAX_ITERATIONS:-$DEFAULT_MAX_ITERATIONS}"
 NO_COMMIT="${NO_COMMIT:-$DEFAULT_NO_COMMIT}"
 STALE_SECONDS="${STALE_SECONDS:-$DEFAULT_STALE_SECONDS}"
@@ -185,6 +186,11 @@ require_agent() {
 
 run_agent() {
   local prompt_file="$1"
+  # Disable MSYS/Git Bash path conversion to prevent Windows path issues
+  # This prevents paths like F:/foo from being misinterpreted
+  export MSYS_NO_PATHCONV=1
+  export MSYS2_ARG_CONV_EXCL="*"
+
   if [[ "$AGENT_CMD" == *"{prompt}"* ]]; then
     local escaped
     escaped=$(printf '%q' "$prompt_file")
@@ -1086,6 +1092,93 @@ with prd_path.open("r+", encoding="utf-8") as fh:
 PY
 }
 
+# Validate that the work passes basic quality checks (build, typecheck)
+# Returns 0 if validation passes, 1 if it fails
+# Outputs validation errors to stdout
+validate_work() {
+  local validation_errors=""
+  local has_error=0
+
+  echo "=== Validating work ===" >&2
+
+  # Check if package.json exists (Node.js project)
+  if [ -f "$ROOT_DIR/package.json" ]; then
+    # Run typecheck if available
+    if grep -q '"typecheck"' "$ROOT_DIR/package.json" 2>/dev/null; then
+      echo "Running typecheck..." >&2
+      if ! npm run typecheck --prefix "$ROOT_DIR" 2>&1; then
+        validation_errors="${validation_errors}Typecheck failed. "
+        has_error=1
+      fi
+    fi
+
+    # Run build if available
+    if grep -q '"build"' "$ROOT_DIR/package.json" 2>/dev/null; then
+      echo "Running build..." >&2
+      if ! npm run build --prefix "$ROOT_DIR" 2>&1; then
+        validation_errors="${validation_errors}Build failed. "
+        has_error=1
+      fi
+    fi
+
+    # Run lint if available (non-blocking, just report)
+    if grep -q '"lint"' "$ROOT_DIR/package.json" 2>/dev/null; then
+      echo "Running lint..." >&2
+      if ! npm run lint --prefix "$ROOT_DIR" 2>&1; then
+        validation_errors="${validation_errors}Lint has warnings/errors. "
+        # Lint errors are warnings, not blockers
+      fi
+    fi
+  fi
+
+  if [ "$has_error" -eq 1 ]; then
+    echo "$validation_errors"
+    return 1
+  fi
+
+  echo "=== Validation passed ===" >&2
+  return 0
+}
+
+# Create a fix prompt for the agent when validation fails
+create_fix_prompt() {
+  local story_id="$1"
+  local story_title="$2"
+  local validation_errors="$3"
+  local original_log="$4"
+  local fix_prompt_file="$TMP_DIR/fix-prompt-$$.md"
+
+  cat > "$fix_prompt_file" << FIXPROMPT
+# Fix Required
+
+The previous attempt to complete story **$story_id: $story_title** did not pass validation.
+
+## Validation Errors
+$validation_errors
+
+## Your Task
+1. Read the validation errors above carefully.
+2. Fix the issues causing the build/typecheck to fail.
+3. Run the validation commands again to verify your fix:
+   - \`npm run typecheck\` (if TypeScript)
+   - \`npm run build\` (if build script exists)
+4. Commit your fixes.
+5. Output \`<promise>COMPLETE</promise>\` when the story is fully working.
+
+## Important
+- Focus ONLY on fixing the validation errors.
+- Do not add new features or change unrelated code.
+- The story should already be mostly implemented; you just need to fix what's broken.
+
+## Previous Log (last 100 lines for context)
+\`\`\`
+$(tail -100 "$original_log" 2>/dev/null || echo "No previous log available")
+\`\`\`
+FIXPROMPT
+
+  echo "$fix_prompt_file"
+}
+
 append_run_summary() {
   local line="$1"
   $PYTHON_CMD - "$ACTIVITY_LOG_PATH" "$line" <<'PY'
@@ -1289,7 +1382,7 @@ for i in $(seq 1 "$MAX_ITERATIONS"); do
         unbuffer run_agent "$PROMPT_RENDERED" 2>&1 | tee "$LOG_FILE"
         CMD_STATUS=${PIPESTATUS[0]}
       elif command -v stdbuf >/dev/null 2>&1; then
-        stdbuf -oL -eL bash -c "$(declare -f run_agent); run_agent '$PROMPT_RENDERED'" 2>&1 | tee "$LOG_FILE"
+        stdbuf -oL -eL bash -c "AGENT_CMD='$AGENT_CMD'; $(declare -f run_agent); run_agent '$PROMPT_RENDERED'" 2>&1 | tee "$LOG_FILE"
         CMD_STATUS=${PIPESTATUS[0]}
       else
         # Fallback for Windows/MINGW: use process substitution with tee
@@ -1392,19 +1485,104 @@ for i in $(seq 1 "$MAX_ITERATIONS"); do
         echo "Iteration failed (attempt $STORY_FAILURES/$MAX_STORY_FAILURES); story reset to open."
       fi
     elif grep -q "<promise>COMPLETE</promise>" "$LOG_FILE"; then
-      update_story_status "$STORY_ID" "done"
-      echo "Completion signal received; story marked done."
-    else
-      # No completion signal - could be agent didn't finish or didn't output signal
-      increment_story_failure "$STORY_ID"
-      STORY_FAILURES="$(get_story_failure_count "$STORY_ID")"
-      if [ "$STORY_FAILURES" -ge "$MAX_STORY_FAILURES" ]; then
-        echo "Story $STORY_ID has failed $STORY_FAILURES times (no completion signal), marking as blocked."
-        mark_story_blocked "$STORY_ID" "No completion signal after $STORY_FAILURES attempts"
-        log_error "Story $STORY_ID blocked: no completion signal after $STORY_FAILURES attempts"
+      # Agent claims completion - validate the work
+      echo "Completion signal received. Validating work..."
+      VALIDATION_OUTPUT=$(validate_work 2>&1) || true
+      VALIDATION_STATUS=$?
+
+      if [ "$VALIDATION_STATUS" -eq 0 ]; then
+        update_story_status "$STORY_ID" "done"
+        echo "Validation passed; story marked done."
       else
-        update_story_status "$STORY_ID" "open"
-        echo "No completion signal (attempt $STORY_FAILURES/$MAX_STORY_FAILURES); story reset to open."
+        echo "Validation failed: $VALIDATION_OUTPUT"
+        echo "Attempting fix iteration..."
+
+        # Create fix prompt and run agent again
+        FIX_PROMPT=$(create_fix_prompt "$STORY_ID" "$STORY_TITLE" "$VALIDATION_OUTPUT" "$LOG_FILE")
+        FIX_LOG_FILE="$RUNS_DIR/run-$RUN_TAG-iter-$i-fix.log"
+
+        set +e
+        ( run_agent "$FIX_PROMPT" 2>&1; echo $? > "$TMP_DIR/fix-exit-$$" ) | tee "$FIX_LOG_FILE"
+        FIX_STATUS=$(cat "$TMP_DIR/fix-exit-$$" 2>/dev/null || echo "1")
+        rm -f "$TMP_DIR/fix-exit-$$" "$FIX_PROMPT"
+        set -e
+
+        # Re-validate after fix
+        echo "Re-validating after fix attempt..."
+        VALIDATION_OUTPUT=$(validate_work 2>&1) || true
+        VALIDATION_STATUS=$?
+
+        if [ "$VALIDATION_STATUS" -eq 0 ]; then
+          update_story_status "$STORY_ID" "done"
+          echo "Fix succeeded; validation passed; story marked done."
+        else
+          increment_story_failure "$STORY_ID"
+          STORY_FAILURES="$(get_story_failure_count "$STORY_ID")"
+          if [ "$STORY_FAILURES" -ge "$MAX_STORY_FAILURES" ]; then
+            mark_story_blocked "$STORY_ID" "Validation failed after fix attempt: $VALIDATION_OUTPUT"
+            log_error "Story $STORY_ID blocked: validation failed after fix"
+          else
+            update_story_status "$STORY_ID" "open"
+            echo "Fix failed (attempt $STORY_FAILURES/$MAX_STORY_FAILURES); story reset to open."
+          fi
+        fi
+      fi
+    else
+      # No completion signal - run validation anyway to see if work was done
+      echo "No completion signal. Checking if work was completed anyway..."
+      VALIDATION_OUTPUT=$(validate_work 2>&1) || true
+      VALIDATION_STATUS=$?
+
+      if [ "$VALIDATION_STATUS" -eq 0 ]; then
+        # Work validates - maybe agent just forgot the signal
+        echo "Validation passed despite no completion signal."
+        echo "Attempting fix iteration to complete the story..."
+
+        # Create a prompt asking agent to verify and complete
+        VERIFY_PROMPT_FILE="$TMP_DIR/verify-prompt-$$.md"
+        cat > "$VERIFY_PROMPT_FILE" << VERIFYPROMPT
+# Verify and Complete
+
+Story **$STORY_ID: $STORY_TITLE** appears to be implemented (validation passes) but no completion signal was output.
+
+## Your Task
+1. Verify that all acceptance criteria for the story are met.
+2. If anything is missing, implement it.
+3. Run validation: \`npm run typecheck && npm run build\`
+4. Commit any changes.
+5. Output \`<promise>COMPLETE</promise>\` when you've verified the story is complete.
+
+## Story Details
+$(cat "$STORY_FILE" 2>/dev/null || echo "Story file not available")
+VERIFYPROMPT
+
+        FIX_LOG_FILE="$RUNS_DIR/run-$RUN_TAG-iter-$i-verify.log"
+        set +e
+        ( run_agent "$VERIFY_PROMPT_FILE" 2>&1; echo $? > "$TMP_DIR/verify-exit-$$" ) | tee "$FIX_LOG_FILE"
+        rm -f "$TMP_DIR/verify-exit-$$" "$VERIFY_PROMPT_FILE"
+        set -e
+
+        if grep -q "<promise>COMPLETE</promise>" "$FIX_LOG_FILE"; then
+          update_story_status "$STORY_ID" "done"
+          echo "Story verified and marked done."
+        else
+          increment_story_failure "$STORY_ID"
+          STORY_FAILURES="$(get_story_failure_count "$STORY_ID")"
+          update_story_status "$STORY_ID" "open"
+          echo "Verification incomplete (attempt $STORY_FAILURES/$MAX_STORY_FAILURES); story reset to open."
+        fi
+      else
+        # Validation failed - give agent a chance to fix
+        increment_story_failure "$STORY_ID"
+        STORY_FAILURES="$(get_story_failure_count "$STORY_ID")"
+        if [ "$STORY_FAILURES" -ge "$MAX_STORY_FAILURES" ]; then
+          echo "Story $STORY_ID has failed $STORY_FAILURES times (no signal, validation failed)."
+          mark_story_blocked "$STORY_ID" "No completion signal and validation failed: $VALIDATION_OUTPUT"
+          log_error "Story $STORY_ID blocked: no signal and validation failed"
+        else
+          update_story_status "$STORY_ID" "open"
+          echo "No completion signal, validation failed (attempt $STORY_FAILURES/$MAX_STORY_FAILURES); story reset to open."
+        fi
       fi
     fi
     REMAINING="$(remaining_from_prd)"
