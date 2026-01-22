@@ -197,3 +197,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: d90c122 feat(US-029): Create main app layout and navigation
 - Key files: client/src/layouts/AppLayout.tsx, PublicLayout.tsx, client/src/components/ui/tooltip.tsx
 - Notes: Collapsible sidebar with Dashboard, Projects, Team, Billing, Settings nav items. Header with org switcher and user button. Dark mode toggle with localStorage persistence. PublicLayout for login/signup pages.
+
+### US-049: Implement CLI authentication with device flow
+- Commit: 29187ff feat(US-049): Implement CLI authentication with device flow
+- Key files: cli/src/commands/login.ts, cli/src/commands/logout.ts, cli/src/utils/auth.ts, src/routes/device.ts, src/services/deviceCodeService.ts
+- Notes: OAuth 2.0 Device Authorization Grant (RFC 8628). Token stored in ~/.otto-cloud/config.json. Supports --api-key flag as alternative. Device codes expire in 5 minutes.
