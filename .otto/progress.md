@@ -202,3 +202,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 29187ff feat(US-049): Implement CLI authentication with device flow
 - Key files: cli/src/commands/login.ts, cli/src/commands/logout.ts, cli/src/utils/auth.ts, src/routes/device.ts, src/services/deviceCodeService.ts
 - Notes: OAuth 2.0 Device Authorization Grant (RFC 8628). Token stored in ~/.otto-cloud/config.json. Supports --api-key flag as alternative. Device codes expire in 5 minutes.
+
+### US-050: Implement CLI project commands
+- Commit: 738a795 feat(US-050): Implement CLI project commands
+- Key files: cli/src/commands/projects.ts, cli/src/utils/api.ts, cli/src/utils/table.ts, cli/src/utils/project.ts
+- Notes: Commands: list, create, link, show, unlink. Table output with colors using @inquirer/prompts for interactive input. .otto-cloud.json for local project linking. --json flag for machine-readable output.
