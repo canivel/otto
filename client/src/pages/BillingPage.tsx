@@ -377,7 +377,7 @@ export function BillingPage() {
 
   if (!hasOrg) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex items-center justify-center py-12">
         <div className="text-center">
           <h1 className="text-2xl font-bold">Select an Organization</h1>
           <p className="mt-2 text-muted-foreground">
@@ -389,8 +389,8 @@ export function BillingPage() {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      <div className="mb-8">
+    <div className="space-y-8">
+      <div>
         <h1 className="text-3xl font-bold">Billing</h1>
         <p className="mt-2 text-muted-foreground">
           Manage billing and view usage for {orgName}
@@ -398,13 +398,13 @@ export function BillingPage() {
       </div>
 
       {error && (
-        <div className="mb-6 rounded-lg border border-destructive bg-destructive/10 p-4 text-destructive">
+        <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-destructive">
           {error}
         </div>
       )}
 
       {/* Usage Summary Cards */}
-      <div className="mb-8 grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-4">
         {isLoadingSummary ? (
           <>
             <SummaryCardSkeleton />
@@ -482,7 +482,7 @@ export function BillingPage() {
       </div>
 
       {/* Usage Chart */}
-      <Card className="mb-8">
+      <Card>
         <CardHeader>
           <CardTitle>Usage Over Time</CardTitle>
           <CardDescription>Token usage for the last 7 days</CardDescription>

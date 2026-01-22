@@ -695,8 +695,8 @@ export function SettingsPage() {
   const { hasOrg, orgName } = useOrgContext()
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      <div className="mb-8">
+    <div className="space-y-6">
+      <div>
         <h1 className="text-3xl font-bold">Settings</h1>
         <p className="mt-2 text-muted-foreground">
           Manage your account settings and preferences

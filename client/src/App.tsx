@@ -1,18 +1,15 @@
-import { Routes, Route, Navigate, Link } from 'react-router-dom'
-import {
-  SignedIn,
-  SignedOut,
-  useAuth,
-  useUser,
-  useOrganizationList,
-} from '@clerk/clerk-react'
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { SignedIn, SignedOut, useAuth, useUser } from '@clerk/clerk-react'
 import { useEffect } from 'react'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { ProjectsPage } from './pages/ProjectsPage'
+import { TeamPage } from './pages/TeamPage'
 import { BillingPage } from './pages/BillingPage'
 import { SettingsPage } from './pages/SettingsPage'
-import { UserButton } from './components/UserButton'
-import { OrgSwitcher, NoOrgPrompt } from './components/OrgSwitcher'
+import { AppLayout } from './layouts/AppLayout'
+import { PublicLayout } from './layouts/PublicLayout'
 import { OrgProvider } from './contexts/OrgContext'
 import { useOrgContext } from './hooks/useOrgContext'
 import { configureApiClient } from './lib/api'
@@ -59,89 +56,6 @@ function ApiClientConfig() {
   return null
 }
 
-function HomePage() {
-  const { hasOrg, orgName, isSyncing } = useOrgContext()
-  const { userMemberships, isLoaded } = useOrganizationList()
-
-  const hasOrgs = isLoaded && userMemberships?.data && userMemberships.data.length > 0
-
-  return (
-    <div className="flex min-h-screen flex-col">
-      <header className="flex items-center justify-between border-b px-6 py-4">
-        <div className="flex items-center gap-4">
-          <h1 className="text-xl font-bold">Otto Cloud</h1>
-          <SignedIn>
-            {hasOrgs && <OrgSwitcher />}
-          </SignedIn>
-        </div>
-        <div className="flex items-center gap-4">
-          {hasOrg && (
-            <>
-              <Link
-                to="/billing"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Billing
-              </Link>
-              <Link
-                to="/settings"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Settings
-              </Link>
-            </>
-          )}
-          {hasOrg && orgName && (
-            <span className="text-sm text-muted-foreground">
-              {isSyncing ? 'Syncing...' : orgName}
-            </span>
-          )}
-          <SignedIn>
-            <UserButton />
-          </SignedIn>
-        </div>
-      </header>
-      <main className="flex flex-1 items-center justify-center p-6">
-        <SignedIn>
-          {!isLoaded ? (
-            <div className="text-center">
-              <span className="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent inline-block" />
-              <p className="mt-2 text-muted-foreground">Loading...</p>
-            </div>
-          ) : !hasOrgs ? (
-            <NoOrgPrompt />
-          ) : hasOrg ? (
-            <div className="text-center">
-              <h1 className="text-4xl font-bold text-foreground">Welcome to Otto Cloud</h1>
-              <p className="mt-4 text-muted-foreground">
-                Autonomous coding agents in the cloud
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Organization: {orgName}
-              </p>
-            </div>
-          ) : (
-            <div className="text-center">
-              <h1 className="text-4xl font-bold text-foreground">Select an Organization</h1>
-              <p className="mt-4 text-muted-foreground">
-                Use the organization switcher in the header to select an organization.
-              </p>
-            </div>
-          )}
-        </SignedIn>
-        <SignedOut>
-          <div className="text-center">
-            <h1 className="text-4xl font-bold text-foreground">Otto Cloud</h1>
-            <p className="mt-4 text-muted-foreground">
-              Autonomous coding agents in the cloud
-            </p>
-          </div>
-        </SignedOut>
-      </main>
-    </div>
-  )
-}
-
 function NotFoundPage() {
   return (
     <div className="flex min-h-screen items-center justify-center">
@@ -172,32 +86,29 @@ function AppContent() {
         <ApiClientConfig />
       </SignedIn>
       <Routes>
-        <Route path="/login/*" element={<LoginPage />} />
-        <Route path="/signup/*" element={<SignupPage />} />
+        {/* Public routes with PublicLayout */}
+        <Route element={<PublicLayout />}>
+          <Route path="/login/*" element={<LoginPage />} />
+          <Route path="/signup/*" element={<SignupPage />} />
+        </Route>
+
+        {/* Protected routes with AppLayout */}
         <Route
-          path="/"
           element={
             <ProtectedRoute>
-              <HomePage />
+              <AppLayout />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/billing"
-          element={
-            <ProtectedRoute>
-              <BillingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute>
-              <SettingsPage />
-            </ProtectedRoute>
-          }
-        />
+        >
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/projects/*" element={<ProjectsPage />} />
+          <Route path="/team/*" element={<TeamPage />} />
+          <Route path="/billing" element={<BillingPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Route>
+
+        {/* 404 page */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
