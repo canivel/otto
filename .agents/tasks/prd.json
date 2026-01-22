@@ -1506,7 +1506,7 @@
     {
       "id": "US-049",
       "title": "Implement CLI authentication with device flow",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-048",
         "US-044"
@@ -1525,13 +1525,13 @@
         "Negative case: Expired device code shows error with retry option"
       ],
       "startedAt": "2026-01-22T23:10:45.557941+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-22T23:10:45.557950+00:00"
+      "completedAt": "2026-01-22T23:21:27.233235+00:00",
+      "updatedAt": "2026-01-22T23:21:27.233218+00:00"
     },
     {
       "id": "US-050",
       "title": "Implement CLI project commands",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-049"
       ],
@@ -1547,7 +1547,10 @@
         "Support --json flag for machine-readable output",
         "Example: `otto-cloud projects list` shows projects table",
         "Negative case: Not authenticated shows login prompt"
-      ]
+      ],
+      "startedAt": "2026-01-22T23:21:29.593630+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-22T23:21:29.593644+00:00"
     },
     {
       "id": "US-051",
