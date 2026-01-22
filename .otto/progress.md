@@ -187,3 +187,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: d0dfefb feat(US-048): Create CLI package structure
 - Key files: cli/package.json, cli/tsconfig.json, cli/src/index.ts, cli/bin/otto-cloud, cli/src/commands/
 - Notes: Separate package @otto-cloud/cli with commander + chalk. Commands: login, logout, projects, runs. Build to cli/dist. Future auth implementation in US-049.
+
+### US-047: Implement Project Settings page with webhooks
+- Commit: 09a83b2 feat(US-047): Implement Project Settings page with webhooks
+- Key files: client/src/components/ProjectSettings.tsx, src/routes/webhooks.ts, client/src/components/ui/{badge,select,textarea}.tsx
+- Notes: Three tabs - General (name/description/agent), Webhooks (CRUD + test + delivery history), Danger Zone (delete with name confirmation). Added test webhook endpoint.

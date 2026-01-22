@@ -3,10 +3,10 @@
 
 AGENT_CODEX_CMD="codex exec --yolo --skip-git-repo-check -"
 AGENT_CODEX_INTERACTIVE_CMD="codex --yolo {prompt}"
-# Claude CLI: pass prompt content via stdin using pipe mode (no {prompt} placeholder)
-# The run_agent function will cat the file and pipe to the command
-# Use --verbose for real-time output visibility (prevents buffering)
-AGENT_CLAUDE_CMD="claude --dangerously-skip-permissions -p --verbose -"
+# Claude CLI: Use {prompt} placeholder for file-based input
+# The -p (print) mode buffers output until complete, which looks like hanging
+# Instead, use interactive mode with prompt file which shows real-time output
+AGENT_CLAUDE_CMD="claude --dangerously-skip-permissions {prompt}"
 AGENT_CLAUDE_INTERACTIVE_CMD="claude --dangerously-skip-permissions -"
 AGENT_DROID_CMD="droid exec --skip-permissions-unsafe -f {prompt}"
 AGENT_DROID_INTERACTIVE_CMD="droid --skip-permissions-unsafe {prompt}"
