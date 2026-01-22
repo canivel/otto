@@ -207,3 +207,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 738a795 feat(US-050): Implement CLI project commands
 - Key files: cli/src/commands/projects.ts, cli/src/utils/api.ts, cli/src/utils/table.ts, cli/src/utils/project.ts
 - Notes: Commands: list, create, link, show, unlink. Table output with colors using @inquirer/prompts for interactive input. .otto-cloud.json for local project linking. --json flag for machine-readable output.
+
+### US-051: Implement CLI run commands
+- Commit: 235eba8 feat(US-051): Implement CLI run commands
+- Key files: cli/src/commands/runs.ts, src/routes/runs.ts
+- Notes: Commands: start (--story, --agent, --watch), list (--status, --json), logs [runId] (--follow), watch [runId]. WebSocket for real-time log streaming with HTTP polling fallback. Progress spinner. Non-zero exit on failure.
