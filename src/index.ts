@@ -3,6 +3,7 @@ import express, { Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { metricsMiddleware } from './middleware/metricsMiddleware.js';
 import {
   authRateLimiter,
   apiRateLimiter,
@@ -21,6 +22,8 @@ import { billingRouter } from './routes/billing.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { apiKeysRouter } from './routes/apiKeys.js';
 import { deviceRouter } from './routes/device.js';
+import { healthRouter } from './routes/health.js';
+import { metricsRouter } from './routes/metrics.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { logger } from './utils/logger.js';
 
@@ -32,15 +35,20 @@ const httpServer: HttpServer = createServer(app);
 
 app.use(express.json());
 
+// Metrics middleware (tracks request count, latency, error rate)
+app.use(metricsMiddleware);
+
 // Request logging middleware (adds request ID)
 app.use(requestLogger);
 
 // Clerk authentication middleware
 app.use(authMiddleware);
 
-app.get('/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
+// Health check routes (no auth required)
+app.use('/health', healthRouter);
+
+// Metrics endpoint for Prometheus scraping (no auth required)
+app.use('/metrics', metricsRouter);
 
 app.get('/', (_req: Request, res: Response) => {
   res.json({ message: 'Otto Cloud API' });

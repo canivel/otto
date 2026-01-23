@@ -1,0 +1,18 @@
+# Docker Compose override for local development
+# This file is automatically loaded when running docker-compose up
+# It provides development-friendly settings that should not be used in production
+
+services:
+  postgres:
+    # Expose additional port for database tools
+    ports:
+      - "5432:5432"
+    # Enable verbose logging in development
+    command: postgres -c log_statement=all -c log_duration=on
+
+  redis:
+    # Expose additional port for Redis tools
+    ports:
+      - "6379:6379"
+    # Enable verbose logging in development
+    command: redis-server --appendonly yes --loglevel verbose

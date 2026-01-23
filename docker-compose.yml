@@ -1,0 +1,54 @@
+# Docker Compose for Otto Cloud local development
+# Usage: docker-compose up -d
+
+services:
+  # PostgreSQL database
+  postgres:
+    image: postgres:16-alpine
+    container_name: otto-postgres
+    environment:
+      POSTGRES_USER: otto
+      POSTGRES_PASSWORD: otto_dev_password
+      POSTGRES_DB: otto_cloud
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - otto-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U otto -d otto_cloud"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Redis for BullMQ job queue and rate limiting
+  redis:
+    image: redis:7-alpine
+    container_name: otto-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - otto-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+
+# Named volumes for data persistence
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# Network for inter-service communication
+networks:
+  otto-network:
+    driver: bridge

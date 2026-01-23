@@ -458,6 +458,48 @@ AGENT_CMD="my-agent --file {prompt}"
 
 ## Development
 
+### Local Setup with Docker
+
+The project uses Docker Compose for local development dependencies (PostgreSQL and Redis).
+
+**Prerequisites:**
+- [Docker](https://docs.docker.com/get-docker/) installed and running
+
+**Start services:**
+
+```bash
+# Start PostgreSQL and Redis
+npm run docker:up
+
+# Or use docker-compose directly
+docker-compose up -d
+```
+
+**Stop services:**
+
+```bash
+# Stop services (data persists in volumes)
+npm run docker:down
+
+# Stop and remove volumes (deletes all data)
+docker-compose down -v
+```
+
+**Default connection strings:**
+- PostgreSQL: `postgresql://otto:otto_dev_password@localhost:5432/otto_cloud`
+- Redis: `redis://localhost:6379`
+
+Copy `.env.example` to `.env` and update the connection strings if needed. The Docker containers use the same ports as specified in `.env.example`.
+
+**Troubleshooting:**
+
+If Docker is not installed or not running, you'll see an error like:
+```
+Cannot connect to the Docker daemon. Is the docker daemon running?
+```
+
+Make sure Docker Desktop (or Docker daemon) is running before executing the docker commands.
+
 ### Running Tests
 
 ```bash
