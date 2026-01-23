@@ -237,3 +237,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: de5351a feat(US-059): Add Docker Compose for local development
 - Key files: docker-compose.yml, docker-compose.override.yml, package.json, README.md
 - Notes: PostgreSQL 16 and Redis 7 with volumes for persistence. otto-network bridge network. npm scripts: docker:up, docker:down. Fixed lint/typecheck issues in health/metrics routes.
+
+### US-030: Implement Dashboard page
+- Commit: 2604dab feat(US-030): Implement Dashboard page
+- Key files: client/src/pages/DashboardPage.tsx
+- Notes: Stats cards (projects, runs, stories), story progress bar, recent runs with status, activity feed, quick actions, skeleton loading, empty org onboarding prompt.
