@@ -1,6 +1,6 @@
 /**
  * Run Detail Page
- * Displays run metadata, status, and logs (non-realtime initially)
+ * Displays run metadata, status, and logs with real-time terminal for active runs
  */
 
 import { useState, useEffect, useCallback } from 'react'
@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Terminal } from '@/components/Terminal'
 import {
   ArrowLeft,
   Play,
@@ -26,7 +27,7 @@ import {
   AlertCircle,
   ExternalLink,
   Github,
-  Terminal,
+  Terminal as TerminalIcon,
   Users,
   RefreshCw,
   Copy,
@@ -246,7 +247,7 @@ function LogViewer({
       <CardHeader>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Terminal className="h-5 w-5" />
+            <TerminalIcon className="h-5 w-5" />
             <CardTitle className="text-base">Logs</CardTitle>
             <CardDescription className="ml-2">
               {logs.length} entries
@@ -276,7 +277,7 @@ function LogViewer({
       <CardContent>
         {logs.length === 0 ? (
           <div className="flex flex-col items-center py-8 text-center">
-            <Terminal className="h-8 w-8 text-muted-foreground" />
+            <TerminalIcon className="h-8 w-8 text-muted-foreground" />
             <p className="mt-2 text-sm text-muted-foreground">
               {isLoading ? 'Loading logs...' : 'No logs available yet'}
             </p>
@@ -591,14 +592,24 @@ export function RunDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Logs */}
-      <LogViewer
-        logs={logs}
-        isLoading={logsLoading}
-        onRefresh={handleRefreshLogs}
-        hasMore={logsPagination?.hasMore ?? false}
-        onLoadMore={handleLoadMoreLogs}
-      />
+      {/* Logs - Use Terminal for active runs, LogViewer for completed runs */}
+      {run.status === 'running' || run.status === 'pending' ? (
+        <Card className="overflow-hidden">
+          <Terminal
+            runId={run.id}
+            isRunning={run.status === 'running'}
+            className="h-[500px]"
+          />
+        </Card>
+      ) : (
+        <LogViewer
+          logs={logs}
+          isLoading={logsLoading}
+          onRefresh={handleRefreshLogs}
+          hasMore={logsPagination?.hasMore ?? false}
+          onLoadMore={handleLoadMoreLogs}
+        />
+      )}
     </div>
   )
 }

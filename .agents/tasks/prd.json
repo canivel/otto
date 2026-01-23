@@ -1217,7 +1217,7 @@
     {
       "id": "US-036",
       "title": "Implement Runs list and detail pages",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-033",
         "US-017"
@@ -1236,13 +1236,13 @@
         "Negative case: Empty runs shows prompt to start first run"
       ],
       "startedAt": "2026-01-23T14:23:58.085401+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-23T14:23:58.085413+00:00"
+      "completedAt": "2026-01-23T14:34:37.286996+00:00",
+      "updatedAt": "2026-01-23T14:34:37.286979+00:00"
     },
     {
       "id": "US-037",
       "title": "Implement terminal emulator for live run viewing",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-036",
         "US-025"
@@ -1260,7 +1260,10 @@
         "Show connection status indicator",
         "Example: Logs appear in terminal as agent runs",
         "Negative case: WebSocket disconnect shows reconnecting status"
-      ]
+      ],
+      "startedAt": "2026-01-23T14:34:39.634737+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-23T14:34:39.634746+00:00"
     },
     {
       "id": "US-038",
