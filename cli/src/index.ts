@@ -10,8 +10,8 @@ import { runsCommand } from './commands/runs.js';
 const program = new Command();
 
 program
-  .name('otto-cloud')
-  .description('CLI for Otto Cloud - interact with Otto Cloud from your terminal')
+  .name('otto-agent')
+  .description('CLI for Otto Agent - interact with Otto Agent from your terminal')
   .version('0.1.0');
 
 // Add commands

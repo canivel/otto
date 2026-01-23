@@ -14,7 +14,7 @@ import { fetchUrl, screenshotUrl } from "../dist/index.js";
 
 function printUsage() {
   console.log(`
-web-browse - Web browsing capability for Otto Cloud agents
+web-browse - Web browsing capability for Otto Agent
 
 USAGE:
   web-browse fetch <url> [options]       Fetch URL and extract content

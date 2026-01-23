@@ -147,8 +147,8 @@ describe('k8sService', () => {
           metadata: {
             name: 'otto-org-org-123',
             labels: {
-              'otto.cloud/org-id': 'org-123',
-              'otto.cloud/managed-by': 'otto-cloud',
+              'ottoagent.dev/org-id': 'org-123',
+              'ottoagent.dev/managed-by': 'otto-agent',
             },
           },
         },
@@ -192,9 +192,9 @@ describe('k8sService', () => {
             name: 'run-run-123',
             namespace: 'otto-org-org-456',
             labels: expect.objectContaining({
-              'otto.cloud/run-id': 'run-123',
-              'otto.cloud/project-id': 'proj-789',
-              'otto.cloud/org-id': 'org-456',
+              'ottoagent.dev/run-id': 'run-123',
+              'ottoagent.dev/project-id': 'proj-789',
+              'ottoagent.dev/org-id': 'org-456',
             }),
           }),
           spec: expect.objectContaining({
@@ -472,7 +472,7 @@ describe('k8sService', () => {
       expect(count).toBe(2);
       expect(mockCoreApiMethods.listNamespacedPod).toHaveBeenCalledWith({
         namespace: 'otto-org-org-456',
-        labelSelector: 'otto.cloud/run-id=run-123',
+        labelSelector: 'ottoagent.dev/run-id=run-123',
       });
     });
 

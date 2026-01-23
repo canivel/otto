@@ -199,7 +199,7 @@ function EmptyOrgPrompt() {
           <div className="rounded-full bg-primary/10 p-4">
             <Rocket className="h-12 w-12 text-primary" />
           </div>
-          <h2 className="mt-6 text-2xl font-bold">Welcome to Otto Cloud</h2>
+          <h2 className="mt-6 text-2xl font-bold">Welcome to Otto Agent</h2>
           <p className="mt-2 text-muted-foreground">
             Get started by creating your first project to begin automating your development workflow.
           </p>
@@ -410,7 +410,7 @@ export function DashboardPage() {
         <div>
           <h1 className="text-3xl font-bold">Dashboard</h1>
           <p className="mt-2 text-muted-foreground">
-            Welcome to {orgName || 'Otto Cloud'}
+            Welcome to {orgName || 'Otto Agent'}
           </p>
         </div>
         <EmptyOrgPrompt />
@@ -429,7 +429,7 @@ export function DashboardPage() {
         <div>
           <h1 className="text-3xl font-bold">Dashboard</h1>
           <p className="mt-2 text-muted-foreground">
-            Welcome to {orgName || 'Otto Cloud'}
+            Welcome to {orgName || 'Otto Agent'}
           </p>
         </div>
 

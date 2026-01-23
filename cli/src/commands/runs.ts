@@ -137,7 +137,7 @@ function requireAuth(): boolean {
     console.log(chalk.red('You are not logged in.'));
     console.log();
     console.log('Please log in first:');
-    console.log(chalk.cyan('  otto-cloud login'));
+    console.log(chalk.cyan('  otto-agent login'));
     return false;
   }
   return true;
@@ -155,7 +155,7 @@ async function ensureOrgSelected(): Promise<boolean> {
     if (!result.ok) {
       if (result.status === 401) {
         console.log(chalk.red('Your session has expired. Please log in again.'));
-        console.log(chalk.cyan('  otto-cloud login'));
+        console.log(chalk.cyan('  otto-agent login'));
         return false;
       }
       console.log(chalk.red('Failed to fetch organizations.'));
@@ -167,7 +167,7 @@ async function ensureOrgSelected(): Promise<boolean> {
 
     if (orgs.length === 0) {
       console.log(chalk.yellow('You are not a member of any organizations.'));
-      console.log(chalk.gray('Please create or join an organization in the Otto Cloud web app.'));
+      console.log(chalk.gray('Please create or join an organization in the Otto Agent web app.'));
       return false;
     }
 
@@ -227,7 +227,7 @@ async function getProjectId(providedId?: string): Promise<string | null> {
     console.log(chalk.yellow('No projects found.'));
     console.log();
     console.log('Create a project first:');
-    console.log(chalk.cyan('  otto-cloud projects create'));
+    console.log(chalk.cyan('  otto-agent projects create'));
     return null;
   }
 
@@ -369,7 +369,7 @@ async function startRun(options: {
 
     if (result.status === 401) {
       console.log(chalk.red('Your session has expired. Please log in again.'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent login'));
       process.exit(1);
     }
     if (result.status === 400) {
@@ -421,7 +421,7 @@ async function startRun(options: {
   } else {
     console.log();
     console.log('Watch the run:');
-    console.log(chalk.cyan(`  otto-cloud runs watch ${run.id}`));
+    console.log(chalk.cyan(`  otto-agent runs watch ${run.id}`));
   }
 }
 
@@ -466,7 +466,7 @@ async function listRuns(options: {
   if (!result.ok) {
     if (result.status === 401) {
       console.log(chalk.red('Your session has expired. Please log in again.'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent login'));
       process.exit(1);
     }
     if (result.status === 404) {
@@ -489,7 +489,7 @@ async function listRuns(options: {
     console.log(chalk.yellow('No runs found.'));
     console.log();
     console.log('Start a new run:');
-    console.log(chalk.cyan('  otto-cloud runs start'));
+    console.log(chalk.cyan('  otto-agent runs start'));
     return;
   }
 
@@ -559,7 +559,7 @@ async function viewLogs(
       if (!result.ok) {
         if (result.status === 401) {
           console.log(chalk.red('Your session has expired. Please log in again.'));
-          console.log(chalk.cyan('  otto-cloud login'));
+          console.log(chalk.cyan('  otto-agent login'));
           process.exit(1);
         }
         if (result.status === 404) {
@@ -629,7 +629,7 @@ async function watchRun(
   if (!runResult.ok) {
     if (runResult.status === 401) {
       console.log(chalk.red('Your session has expired. Please log in again.'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent login'));
       process.exit(1);
     }
     if (runResult.status === 404) {

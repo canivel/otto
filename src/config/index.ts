@@ -81,7 +81,7 @@ export function loadConfig(): Config {
       webhookSecret: getEnvVar('STRIPE_WEBHOOK_SECRET', ''),
     },
     s3: {
-      bucket: getEnvVar('S3_BUCKET', 'otto-cloud-artifacts'),
+      bucket: getEnvVar('S3_BUCKET', 'otto-agent-artifacts'),
       region: getEnvVar('S3_REGION', 'us-east-1'),
       accessKeyId: getOptionalEnvVar('AWS_ACCESS_KEY_ID'),
       secretAccessKey: getOptionalEnvVar('AWS_SECRET_ACCESS_KEY'),

@@ -64,7 +64,7 @@ export function NoOrgPrompt() {
     <div className="rounded-lg border border-dashed border-muted-foreground/50 p-6 text-center">
       <h3 className="text-lg font-semibold text-foreground">No Organization</h3>
       <p className="mt-2 text-sm text-muted-foreground">
-        Create an organization to get started with Otto Cloud.
+        Create an organization to get started with Otto Agent.
       </p>
       <div className="mt-4">
         <OrganizationSwitcher

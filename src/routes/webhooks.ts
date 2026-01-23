@@ -538,7 +538,7 @@ async function testWebhookHandler(req: Request, res: Response): Promise<void> {
       timestamp: new Date().toISOString(),
       data: {
         test: true,
-        message: 'This is a test webhook delivery from Otto Cloud',
+        message: 'This is a test webhook delivery from Otto Agent',
         webhookId: webhook.id,
         projectId: webhook.projectId,
       },

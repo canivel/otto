@@ -1,7 +1,7 @@
 {
-  "name": "@otto-cloud/web-browse",
+  "name": "@otto-agent/web-browse",
   "version": "1.0.0",
-  "description": "Web browsing skill for Otto Cloud agents",
+  "description": "Web browsing skill for Otto Agent",
   "type": "module",
   "main": "src/index.js",
   "bin": {

@@ -35,7 +35,7 @@ Otto is a multi-tier application designed for running autonomous AI coding agent
 └──────────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────────┐
-│                     CLI (@otto-cloud/cli)                        │
+│                     CLI (@otto-agent/cli)                        │
 │                        cli/src/                                  │
 │                                                                  │
 │  ├─ Device Code Flow Authentication                             │

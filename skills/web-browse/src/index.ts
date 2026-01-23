@@ -1,5 +1,5 @@
 /**
- * Web Browse Skill for Otto Cloud
+ * Web Browse Skill for Otto Agent
  *
  * Provides sandboxed web browsing capability for agents to research and
  * find information. Features:

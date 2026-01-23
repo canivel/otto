@@ -74,7 +74,7 @@ export function generateCommitMessage(storyId: string, storyTitle: string): stri
 
   return `feat(${storyId}): ${cleanTitle}
 
-Automated commit by Otto Cloud agent.
+Automated commit by Otto Agent.
 
 Story: ${storyId}
 `;
@@ -142,8 +142,8 @@ export async function createCommit(repoPath: string, message: string): Promise<s
 
   try {
     // Configure git user for the commit (required in containers)
-    await git.addConfig('user.email', 'otto-cloud@otto.cloud', false, 'local');
-    await git.addConfig('user.name', 'Otto Cloud', false, 'local');
+    await git.addConfig('user.email', 'agent@ottoagent.dev', false, 'local');
+    await git.addConfig('user.name', 'Otto Agent', false, 'local');
 
     // Create the commit
     const result = await git.commit(message);

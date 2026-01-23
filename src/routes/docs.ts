@@ -35,7 +35,7 @@ const swaggerUiOptions: swaggerUi.SwaggerUiOptions = {
     .swagger-ui .info { margin-top: 20px; }
     .swagger-ui .info .title { color: #1f2937; }
   `,
-  customSiteTitle: 'Otto Cloud API Documentation',
+  customSiteTitle: 'Otto Agent API Documentation',
   customfavIcon: '/favicon.ico',
 };
 

@@ -13,7 +13,7 @@ FROM node:20-bookworm-slim
 # Labels for image identification
 LABEL org.opencontainers.image.title="Otto Agent Runner"
 LABEL org.opencontainers.image.description="Container image for running AI coding agents"
-LABEL org.opencontainers.image.vendor="Otto Cloud"
+LABEL org.opencontainers.image.vendor="Otto Agent"
 LABEL org.opencontainers.image.version="1.0.0"
 
 # Install system dependencies

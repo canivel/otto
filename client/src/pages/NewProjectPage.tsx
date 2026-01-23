@@ -301,7 +301,7 @@ function ConnectRepoStep({
         </div>
         <h3 className="mt-4 text-lg font-semibold">GitHub App Not Installed</h3>
         <p className="mt-2 text-muted-foreground max-w-md">
-          To connect a repository, you need to install the Otto Cloud GitHub App on your GitHub account or organization.
+          To connect a repository, you need to install the Otto Agent GitHub App on your GitHub account or organization.
         </p>
         <div className="mt-6 flex gap-3">
           {installUrl ? (

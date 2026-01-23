@@ -1,6 +1,6 @@
 /**
  * CLI local project configuration utilities
- * Handles .otto-cloud.json file in the current directory
+ * Handles .otto-agent.json file in the current directory
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'fs';
@@ -9,7 +9,7 @@ import { join } from 'path';
 /**
  * Local project configuration file name
  */
-const PROJECT_CONFIG_FILE = '.otto-cloud.json';
+const PROJECT_CONFIG_FILE = '.otto-agent.json';
 
 /**
  * Local project configuration

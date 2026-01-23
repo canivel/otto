@@ -100,8 +100,8 @@ clone_repo() {
     log_success "Repository cloned successfully"
 
     # Configure git user for commits
-    git config user.email "otto-cloud@otto.cloud"
-    git config user.name "Otto Cloud"
+    git config user.email "agent@ottoagent.dev"
+    git config user.name "Otto Agent"
 
     # Log repo info
     log_info "Repository info:"
@@ -138,7 +138,7 @@ commit_and_push() {
     # Generate commit message in conventional format
     local commit_message="feat(${story_id}): ${story_title}
 
-Automated commit by Otto Cloud agent.
+Automated commit by Otto Agent.
 
 Story: ${story_id}
 Run ID: ${RUN_ID}"

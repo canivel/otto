@@ -1,4 +1,4 @@
-# Docker Compose for Otto Cloud local development
+# Docker Compose for Otto Agent local development
 # Usage: docker-compose up -d
 
 services:

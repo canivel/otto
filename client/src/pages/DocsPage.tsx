@@ -255,7 +255,7 @@ export function DocsPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">API Documentation</h1>
         <p className="text-muted-foreground mt-2">
-          Integrate with Otto Cloud using our REST API
+          Integrate with Otto Agent using our REST API
         </p>
       </div>
 
@@ -386,7 +386,7 @@ export function DocsPage() {
             <CardHeader>
               <CardTitle>Webhook Events</CardTitle>
               <CardDescription>
-                Otto Cloud can send webhook notifications for various events
+                Otto Agent can send webhook notifications for various events
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -408,7 +408,7 @@ export function DocsPage() {
                 <h3 className="font-semibold">Webhook Signature Verification</h3>
                 <p className="text-muted-foreground text-sm">
                   All webhooks are signed using HMAC-SHA256. Verify the signature
-                  to ensure the webhook is from Otto Cloud.
+                  to ensure the webhook is from Otto Agent.
                 </p>
                 <CodeBlock
                   code={`const crypto = require('crypto');
@@ -441,7 +441,7 @@ const isValid = verifyWebhookSignature(req.body, signature, webhookSecret);`}
             <CardHeader>
               <CardTitle>Authentication</CardTitle>
               <CardDescription>
-                Learn how to authenticate with the Otto Cloud API
+                Learn how to authenticate with the Otto Agent API
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">

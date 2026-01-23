@@ -239,7 +239,7 @@ function EmptyProjectsState() {
           </div>
           <h2 className="mt-6 text-2xl font-bold">No Projects Yet</h2>
           <p className="mt-2 text-muted-foreground">
-            Create your first project to start automating your development workflow with Otto Cloud.
+            Create your first project to start automating your development workflow with Otto Agent.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Button onClick={() => navigate('/projects/new')}>

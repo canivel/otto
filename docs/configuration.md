@@ -12,7 +12,7 @@ PORT=3000
 NODE_ENV=development|production|test
 
 # Database
-DATABASE_URL=postgresql://user:password@localhost:5432/otto_cloud
+DATABASE_URL=postgresql://user:password@localhost:5432/otto_agent
 
 # Authentication (Clerk)
 CLERK_SECRET_KEY=sk_test_xxxxxxxxxxxx
@@ -381,7 +381,7 @@ services:
     environment:
       POSTGRES_USER: otto
       POSTGRES_PASSWORD: otto_dev_password
-      POSTGRES_DB: otto_cloud
+      POSTGRES_DB: otto_agent
     ports:
       - "5432:5432"
     volumes:

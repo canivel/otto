@@ -39,6 +39,6 @@ describe('Health Check', () => {
     const response = await request(app).get('/');
 
     expect(response.status).toBe(200);
-    expect(response.body).toHaveProperty('message', 'Otto Cloud API');
+    expect(response.body).toHaveProperty('message', 'Otto Agent API');
   });
 });

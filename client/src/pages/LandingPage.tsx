@@ -1,5 +1,5 @@
 /**
- * Landing page for Otto Cloud
+ * Landing page for Otto Agent
  * Public page for visitors to learn about the platform
  */
 
@@ -119,7 +119,7 @@ const pricingTiers = [
     name: 'Free',
     price: '$0',
     period: '/month',
-    description: 'Perfect for trying out Otto Cloud',
+    description: 'Perfect for trying out Otto Agent',
     features: [
       '1,000 tokens included',
       '1 project',
@@ -166,9 +166,9 @@ const pricingTiers = [
 // FAQ items
 const faqItems = [
   {
-    question: 'What AI models does Otto Cloud support?',
+    question: 'What AI models does Otto Agent support?',
     answer:
-      'Otto Cloud supports Claude (Anthropic) and OpenAI models. You can choose which agent to use for each project or run.',
+      'Otto Agent supports Claude (Anthropic) and OpenAI models. You can choose which agent to use for each project or run.',
   },
   {
     question: 'How is billing calculated?',
@@ -181,9 +181,9 @@ const faqItems = [
       'Yes. Each agent run executes in an isolated Kubernetes pod that is destroyed after completion. We never store your code permanently, and all data is encrypted in transit and at rest.',
   },
   {
-    question: 'Can I use Otto Cloud with private repositories?',
+    question: 'Can I use Otto Agent with private repositories?',
     answer:
-      'Absolutely. Our GitHub App integration supports both public and private repositories. You control exactly which repos Otto Cloud can access.',
+      'Absolutely. Our GitHub App integration supports both public and private repositories. You control exactly which repos Otto Agent can access.',
   },
   {
     question: 'What happens if an agent run fails?',
@@ -191,9 +191,9 @@ const faqItems = [
       'Failed runs don\'t create commits. You\'ll see the error logs in real-time and can debug what went wrong. Partial token usage is still billed.',
   },
   {
-    question: 'Can I self-host Otto Cloud?',
+    question: 'Can I self-host Otto Agent?',
     answer:
-      'Currently, Otto Cloud is only available as a hosted service. We may offer self-hosted options for enterprise customers in the future.',
+      'Currently, Otto Agent is only available as a hosted service. We may offer self-hosted options for enterprise customers in the future.',
   },
 ]
 
@@ -280,7 +280,7 @@ export function LandingPage() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               O
             </span>
-            <span>Otto Cloud</span>
+            <span>Otto Agent</span>
           </Link>
 
           {/* Nav links (hidden on mobile) */}
@@ -368,7 +368,7 @@ export function LandingPage() {
               Everything you need to ship faster
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              Otto Cloud combines powerful AI agents with enterprise-grade infrastructure.
+              Otto Agent combines powerful AI agents with enterprise-grade infrastructure.
             </p>
           </div>
           <div className="mx-auto mt-16 grid max-w-5xl gap-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -507,7 +507,7 @@ export function LandingPage() {
               Ready to ship faster?
             </h2>
             <p className="mt-4 text-lg opacity-90">
-              Join teams using Otto Cloud to accelerate their development workflow.
+              Join teams using Otto Agent to accelerate their development workflow.
             </p>
             <div className="mt-10 flex items-center justify-center gap-4">
               <Button size="lg" variant="secondary" asChild>
@@ -528,7 +528,7 @@ export function LandingPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                   O
                 </span>
-                <span>Otto Cloud</span>
+                <span>Otto Agent</span>
               </Link>
               <p className="mt-4 text-sm text-muted-foreground">
                 Autonomous coding agents in the cloud. Build software faster with AI.
@@ -589,7 +589,7 @@ export function LandingPage() {
 
           {/* Bottom row */}
           <div className="mt-12 border-t pt-8 text-center text-sm text-muted-foreground">
-            <p>&copy; {new Date().getFullYear()} Otto Cloud. All rights reserved.</p>
+            <p>&copy; {new Date().getFullYear()} Otto Agent. All rights reserved.</p>
           </div>
         </div>
       </footer>

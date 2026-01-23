@@ -1,6 +1,6 @@
 /**
  * CLI projects commands
- * Manage Otto Cloud projects from the terminal
+ * Manage Otto Agent projects from the terminal
  */
 
 import { Command } from 'commander';
@@ -72,7 +72,7 @@ function requireAuth(): boolean {
     console.log(chalk.red('You are not logged in.'));
     console.log();
     console.log('Please log in first:');
-    console.log(chalk.cyan('  otto-cloud login'));
+    console.log(chalk.cyan('  otto-agent login'));
     return false;
   }
   return true;
@@ -91,7 +91,7 @@ async function ensureOrgSelected(): Promise<boolean> {
     if (!result.ok) {
       if (result.status === 401) {
         console.log(chalk.red('Your session has expired. Please log in again.'));
-        console.log(chalk.cyan('  otto-cloud login'));
+        console.log(chalk.cyan('  otto-agent login'));
         return false;
       }
       console.log(chalk.red('Failed to fetch organizations.'));
@@ -103,7 +103,7 @@ async function ensureOrgSelected(): Promise<boolean> {
 
     if (orgs.length === 0) {
       console.log(chalk.yellow('You are not a member of any organizations.'));
-      console.log(chalk.gray('Please create or join an organization in the Otto Cloud web app.'));
+      console.log(chalk.gray('Please create or join an organization in the Otto Agent web app.'));
       return false;
     }
 
@@ -155,7 +155,7 @@ async function listProjects(options: { json?: boolean; all?: boolean }): Promise
   if (!result.ok) {
     if (result.status === 401) {
       console.log(chalk.red('Your session has expired. Please log in again.'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent login'));
       process.exit(1);
     }
     if (result.status === 403) {
@@ -178,7 +178,7 @@ async function listProjects(options: { json?: boolean; all?: boolean }): Promise
     console.log(chalk.yellow('No projects found.'));
     console.log();
     console.log('Create your first project:');
-    console.log(chalk.cyan('  otto-cloud projects create'));
+    console.log(chalk.cyan('  otto-agent projects create'));
     return;
   }
 
@@ -261,7 +261,7 @@ async function createProject(options: { name?: string; description?: string; age
   if (!result.ok) {
     if (result.status === 401) {
       console.log(chalk.red('Your session has expired. Please log in again.'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent login'));
       process.exit(1);
     }
     if (result.status === 409) {
@@ -336,7 +336,7 @@ async function linkProject(projectId?: string, projectName?: string): Promise<vo
       console.log(chalk.yellow('No projects found.'));
       console.log();
       console.log('Create a project first:');
-      console.log(chalk.cyan('  otto-cloud projects create'));
+      console.log(chalk.cyan('  otto-agent projects create'));
       process.exit(1);
     }
 
@@ -400,7 +400,7 @@ async function linkProject(projectId?: string, projectName?: string): Promise<vo
   console.log(chalk.gray(`Config saved to: ${getProjectConfigPath()}`));
   console.log();
   console.log('You can now run:');
-  console.log(chalk.cyan('  otto-cloud runs start'));
+  console.log(chalk.cyan('  otto-agent runs start'));
 }
 
 /**
@@ -424,10 +424,10 @@ async function showProject(projectId?: string, options?: { json?: boolean }): Pr
       console.log(chalk.red('No project specified.'));
       console.log();
       console.log('Either provide a project ID:');
-      console.log(chalk.cyan('  otto-cloud projects show <project-id>'));
+      console.log(chalk.cyan('  otto-agent projects show <project-id>'));
       console.log();
       console.log('Or link a project first:');
-      console.log(chalk.cyan('  otto-cloud projects link'));
+      console.log(chalk.cyan('  otto-agent projects link'));
       process.exit(1);
     }
 
@@ -439,7 +439,7 @@ async function showProject(projectId?: string, options?: { json?: boolean }): Pr
   if (!result.ok) {
     if (result.status === 401) {
       console.log(chalk.red('Your session has expired. Please log in again.'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent login'));
       process.exit(1);
     }
     if (result.status === 404) {
@@ -521,7 +521,7 @@ async function unlinkProject(): Promise<void> {
 
 // Build the projects command
 export const projectsCommand = new Command('projects')
-  .description('Manage Otto Cloud projects')
+  .description('Manage Otto Agent projects')
   .addCommand(
     new Command('list')
       .description('List all projects in the current organization')

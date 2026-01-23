@@ -1,6 +1,6 @@
 /**
  * CLI authentication utilities
- * Handles token storage and retrieval from ~/.otto-cloud/config.json
+ * Handles token storage and retrieval from ~/.otto-agent/config.json
  */
 
 import { homedir } from 'os';
@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from '
 /**
  * Configuration directory path
  */
-const CONFIG_DIR = join(homedir(), '.otto-cloud');
+const CONFIG_DIR = join(homedir(), '.otto-agent');
 
 /**
  * Configuration file path

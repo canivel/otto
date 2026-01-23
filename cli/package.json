@@ -1,10 +1,10 @@
 {
-  "name": "@otto-cloud/cli",
+  "name": "@otto-agent/cli",
   "version": "0.1.0",
-  "description": "CLI for Otto Cloud - interact with Otto Cloud from your terminal",
+  "description": "CLI for Otto Agent - interact with Otto Agent from your terminal",
   "type": "module",
   "bin": {
-    "otto-cloud": "bin/otto-cloud"
+    "otto-agent": "bin/otto-agent"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

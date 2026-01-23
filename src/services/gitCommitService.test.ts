@@ -39,7 +39,7 @@ describe('gitCommitService', () => {
       const message = generateCommitMessage('US-001', 'Add user authentication');
 
       expect(message).toContain('feat(US-001): Add user authentication');
-      expect(message).toContain('Automated commit by Otto Cloud agent');
+      expect(message).toContain('Automated commit by Otto Agent');
       expect(message).toContain('Story: US-001');
     });
 
@@ -201,8 +201,8 @@ describe('gitCommitService', () => {
 
       const sha = await createCommit('/repo/path', 'Test commit');
 
-      expect(mockGit.addConfig).toHaveBeenCalledWith('user.email', 'otto-cloud@otto.cloud', false, 'local');
-      expect(mockGit.addConfig).toHaveBeenCalledWith('user.name', 'Otto Cloud', false, 'local');
+      expect(mockGit.addConfig).toHaveBeenCalledWith('user.email', 'agent@ottoagent.dev', false, 'local');
+      expect(mockGit.addConfig).toHaveBeenCalledWith('user.name', 'Otto Agent', false, 'local');
       expect(mockGit.commit).toHaveBeenCalledWith('Test commit');
       expect(sha).toBe('abc123def456');
     });

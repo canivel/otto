@@ -1,6 +1,6 @@
 # Otto Agent Runner Container Image
 
-This directory contains the Dockerfile and scripts for building the agent runner container image used by Otto Cloud to execute AI coding agents in isolated Kubernetes pods.
+This directory contains the Dockerfile and scripts for building the agent runner container image used by Otto Agent to execute AI coding agents in isolated Kubernetes pods.
 
 ## Image Contents
 
@@ -107,7 +107,7 @@ docker run --rm otto-agent-runner:latest git --version
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BRANCH` | `main` | Git branch to checkout |
-| `PROJECT_ID` | - | Otto Cloud project ID |
+| `PROJECT_ID` | - | Otto Agent project ID |
 | `STORY_ID` | - | Story ID being implemented |
 | `OPENAI_MODEL` | `gpt-4-turbo-preview` | OpenAI model to use |
 

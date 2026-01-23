@@ -165,7 +165,7 @@ async function openBrowser(url: string): Promise<void> {
 }
 
 export const loginCommand = new Command('login')
-  .description('Authenticate with Otto Cloud')
+  .description('Authenticate with Otto Agent')
   .option('--api-key <key>', 'Use API key for authentication')
   .option('--api-url <url>', 'Override API URL')
   .option('--no-browser', 'Do not automatically open browser')
@@ -178,8 +178,8 @@ export const loginCommand = new Command('login')
       console.log(chalk.gray(`Config file: ${getConfigFile()}`));
       console.log();
       console.log('To log in with a different account, run:');
-      console.log(chalk.cyan('  otto-cloud logout'));
-      console.log(chalk.cyan('  otto-cloud login'));
+      console.log(chalk.cyan('  otto-agent logout'));
+      console.log(chalk.cyan('  otto-agent login'));
       return;
     }
 

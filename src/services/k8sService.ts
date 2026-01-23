@@ -160,8 +160,8 @@ export async function ensureOrgNamespace(orgId: string): Promise<string> {
           metadata: {
             name: namespace,
             labels: {
-              'otto.cloud/org-id': orgId,
-              'otto.cloud/managed-by': 'otto-cloud',
+              'ottoagent.dev/org-id': orgId,
+              'ottoagent.dev/managed-by': 'otto-agent',
             },
           },
         },
@@ -234,11 +234,11 @@ export async function createRunPod(
       name: podName,
       namespace,
       labels: {
-        'otto.cloud/run-id': runId,
-        'otto.cloud/project-id': projectId,
-        'otto.cloud/org-id': orgId,
-        'otto.cloud/managed-by': 'otto-cloud',
-        'otto.cloud/component': 'agent-runner',
+        'ottoagent.dev/run-id': runId,
+        'ottoagent.dev/project-id': projectId,
+        'ottoagent.dev/org-id': orgId,
+        'ottoagent.dev/managed-by': 'otto-agent',
+        'ottoagent.dev/component': 'agent-runner',
       },
     },
     spec: {
@@ -607,7 +607,7 @@ export async function deleteRunPods(runId: string, orgId: string): Promise<numbe
   try {
     const response = await api.listNamespacedPod({
       namespace,
-      labelSelector: `otto.cloud/run-id=${runId}`,
+      labelSelector: `ottoagent.dev/run-id=${runId}`,
     });
 
     let deleted = 0;

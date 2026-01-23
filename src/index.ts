@@ -61,7 +61,7 @@ app.use('/metrics', metricsRouter);
 app.use('/api/docs', docsRouter);
 
 app.get('/', (_req: Request, res: Response) => {
-  res.json({ message: 'Otto Cloud API' });
+  res.json({ message: 'Otto Agent API' });
 });
 
 // Auth routes (stricter rate limit: 10/minute)

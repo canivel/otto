@@ -195,7 +195,7 @@ function NoPaymentMethodPrompt({ onSetup }: { onSetup: () => void }) {
         <AlertCircle className="h-12 w-12 text-muted-foreground" />
         <h3 className="mt-4 text-lg font-medium">No Payment Method</h3>
         <p className="mt-2 text-center text-sm text-muted-foreground">
-          Add a payment method to continue using Otto Cloud after your free tier.
+          Add a payment method to continue using Otto Agent after your free tier.
         </p>
         <Button onClick={onSetup} className="mt-4">
           <CreditCard className="mr-2 h-4 w-4" />

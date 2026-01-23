@@ -1,11 +1,11 @@
 # Otto CLI Reference
 
-The Otto CLI (`otto-cloud`) provides command-line access to the Otto platform.
+The Otto CLI (`otto-agent`) provides command-line access to the Otto platform.
 
 ## Installation
 
 ```bash
-npm install -g @otto-cloud/cli
+npm install -g @otto-agent/cli
 ```
 
 ## Authentication
@@ -13,7 +13,7 @@ npm install -g @otto-cloud/cli
 ### Login with Device Flow
 
 ```bash
-otto-cloud login
+otto-agent login
 ```
 
 This opens your browser for authentication. After approving, the CLI stores credentials locally.
@@ -21,22 +21,22 @@ This opens your browser for authentication. After approving, the CLI stores cred
 ### Login with API Key
 
 ```bash
-otto-cloud login --api-key <your_api_key>
+otto-agent login --api-key <your_api_key>
 ```
 
 ### Custom API URL
 
 ```bash
-otto-cloud login --api-url https://api.otto.dev
+otto-agent login --api-url https://api.otto.dev
 ```
 
 ### Logout
 
 ```bash
-otto-cloud logout
+otto-agent logout
 ```
 
-Removes stored credentials from `~/.otto-cloud/config.json`.
+Removes stored credentials from `~/.otto-agent/config.json`.
 
 ---
 
@@ -45,7 +45,7 @@ Removes stored credentials from `~/.otto-cloud/config.json`.
 ### List Projects
 
 ```bash
-otto-cloud projects list
+otto-agent projects list
 ```
 
 **Options:**
@@ -66,7 +66,7 @@ proj_def456   another-proj   active   claude  2024-01-10
 ### Create Project
 
 ```bash
-otto-cloud projects create
+otto-agent projects create
 ```
 
 Interactive prompts for project details.
@@ -83,23 +83,23 @@ Interactive prompts for project details.
 **Example:**
 
 ```bash
-otto-cloud projects create --name "My Project" --agent claude
+otto-agent projects create --name "My Project" --agent claude
 ```
 
 ### Link Directory to Project
 
 ```bash
-otto-cloud projects link [project-id]
+otto-agent projects link [project-id]
 ```
 
-Links the current directory to a project. Creates `.otto-cloud.json` locally.
+Links the current directory to a project. Creates `.otto-agent.json` locally.
 
 If no project ID is provided, shows an interactive picker.
 
 ### Show Project Details
 
 ```bash
-otto-cloud projects show [project-id]
+otto-agent projects show [project-id]
 ```
 
 Shows details for a project. Uses linked project if no ID provided.
@@ -113,7 +113,7 @@ Shows details for a project. Uses linked project if no ID provided.
 ### Unlink Directory
 
 ```bash
-otto-cloud projects unlink
+otto-agent projects unlink
 ```
 
 Removes the project link from the current directory.
@@ -125,7 +125,7 @@ Removes the project link from the current directory.
 ### List Runs
 
 ```bash
-otto-cloud runs list [project-id]
+otto-agent runs list [project-id]
 ```
 
 Lists runs for a project. Uses linked project if no ID provided.
@@ -150,7 +150,7 @@ run_ghi789    US-003   failed    2m 45s     2024-01-15 09:00
 ### Create Run
 
 ```bash
-otto-cloud runs create [project-id]
+otto-agent runs create [project-id]
 ```
 
 Creates a new run. Automatically selects the next open story if not specified.
@@ -167,13 +167,13 @@ Creates a new run. Automatically selects the next open story if not specified.
 **Example:**
 
 ```bash
-otto-cloud runs create --story US-001 --follow
+otto-agent runs create --story US-001 --follow
 ```
 
 ### Get Run Details
 
 ```bash
-otto-cloud runs show <run-id>
+otto-agent runs show <run-id>
 ```
 
 **Options:**
@@ -185,7 +185,7 @@ otto-cloud runs show <run-id>
 ### Stream Run Logs
 
 ```bash
-otto-cloud runs logs <run-id>
+otto-agent runs logs <run-id>
 ```
 
 Streams logs in real-time using WebSocket connection.
@@ -214,7 +214,7 @@ Streams logs in real-time using WebSocket connection.
 ### Config File Location
 
 ```
-~/.otto-cloud/config.json
+~/.otto-agent/config.json
 ```
 
 ### Config Structure
@@ -232,7 +232,7 @@ Streams logs in real-time using WebSocket connection.
 ### Local Project Config
 
 ```
-.otto-cloud.json
+.otto-agent.json
 ```
 
 Created when linking a directory to a project:
@@ -275,22 +275,22 @@ Created when linking a directory to a project:
 
 ```bash
 # Login
-otto-cloud login
+otto-agent login
 
 # Create a project
-otto-cloud projects create --name "my-app" --agent claude
+otto-agent projects create --name "my-app" --agent claude
 
 # Link current directory
-otto-cloud projects link
+otto-agent projects link
 
 # Create a run (auto-selects next story)
-otto-cloud runs create --follow
+otto-agent runs create --follow
 
 # Check run status
-otto-cloud runs list
+otto-agent runs list
 
 # View specific run logs
-otto-cloud runs logs run_abc123
+otto-agent runs logs run_abc123
 ```
 
 ### CI/CD Integration
@@ -300,7 +300,7 @@ otto-cloud runs logs run_abc123
 export OTTO_API_KEY="otto_xxx..."
 
 # Create run and wait for completion
-otto-cloud runs create --json | jq -r '.id' | xargs -I {} otto-cloud runs logs {} --follow
+otto-agent runs create --json | jq -r '.id' | xargs -I {} otto-agent runs logs {} --follow
 
 # Check exit code
 if [ $? -eq 0 ]; then
@@ -314,12 +314,12 @@ fi
 
 ```bash
 # Get all project IDs
-otto-cloud projects list --json | jq -r '.projects[].id'
+otto-agent projects list --json | jq -r '.projects[].id'
 
 # Get failed runs
-otto-cloud runs list --status failed --json | jq '.runs'
+otto-agent runs list --status failed --json | jq '.runs'
 
 # Create run and extract ID
-RUN_ID=$(otto-cloud runs create --json | jq -r '.id')
+RUN_ID=$(otto-agent runs create --json | jq -r '.id')
 echo "Created run: $RUN_ID"
 ```

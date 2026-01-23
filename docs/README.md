@@ -45,7 +45,7 @@ Otto provides:
 ### CLI Installation
 
 ```bash
-npm install -g @otto-cloud/cli
+npm install -g @otto-agent/cli
 ```
 
 ### Local Loop Installation
@@ -60,10 +60,10 @@ npm install -g @canivel/otto
 
 ```bash
 # Interactive login (opens browser)
-otto-cloud login
+otto-agent login
 
 # API key login
-otto-cloud login --api-key <your_api_key>
+otto-agent login --api-key <your_api_key>
 ```
 
 ### API Authentication
@@ -90,16 +90,16 @@ curl -H "Authorization: Bearer <token>" \
 
 ```bash
 # Login
-otto-cloud login
+otto-agent login
 
 # Create project
-otto-cloud projects create --name "my-project" --agent claude
+otto-agent projects create --name "my-project" --agent claude
 
 # Link directory
-otto-cloud projects link
+otto-agent projects link
 
 # Create and follow a run
-otto-cloud runs create --follow
+otto-agent runs create --follow
 ```
 
 ### Via Local Loop

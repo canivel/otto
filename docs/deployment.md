@@ -53,7 +53,7 @@ services:
     image: otto-api:latest
     environment:
       - NODE_ENV=production
-      - DATABASE_URL=postgresql://otto:${DB_PASSWORD}@postgres:5432/otto_cloud
+      - DATABASE_URL=postgresql://otto:${DB_PASSWORD}@postgres:5432/otto_agent
       - REDIS_URL=redis://redis:6379
     ports:
       - "3000:3000"
@@ -67,7 +67,7 @@ services:
     command: npm run worker
     environment:
       - NODE_ENV=production
-      - DATABASE_URL=postgresql://otto:${DB_PASSWORD}@postgres:5432/otto_cloud
+      - DATABASE_URL=postgresql://otto:${DB_PASSWORD}@postgres:5432/otto_agent
       - REDIS_URL=redis://redis:6379
     depends_on:
       - postgres
@@ -79,7 +79,7 @@ services:
     environment:
       - POSTGRES_USER=otto
       - POSTGRES_PASSWORD=${DB_PASSWORD}
-      - POSTGRES_DB=otto_cloud
+      - POSTGRES_DB=otto_agent
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
@@ -160,7 +160,7 @@ metadata:
   namespace: otto
 type: Opaque
 stringData:
-  DATABASE_URL: "postgresql://otto:password@postgres:5432/otto_cloud"
+  DATABASE_URL: "postgresql://otto:password@postgres:5432/otto_agent"
   REDIS_URL: "redis://redis:6379"
   CLERK_SECRET_KEY: "sk_live_xxx"
   STRIPE_SECRET_KEY: "sk_live_xxx"

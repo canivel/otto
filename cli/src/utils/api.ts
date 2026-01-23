@@ -1,6 +1,6 @@
 /**
  * CLI API client utilities
- * Handles HTTP requests to the Otto Cloud API with authentication
+ * Handles HTTP requests to the Otto Agent API with authentication
  */
 
 import { getApiKey, getApiUrl, getOrgId } from './auth.js';

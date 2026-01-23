@@ -133,7 +133,7 @@ export function AppLayout() {
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                 O
               </span>
-              {!isCollapsed && <span>Otto Cloud</span>}
+              {!isCollapsed && <span>Otto Agent</span>}
             </Link>
           </div>
 
