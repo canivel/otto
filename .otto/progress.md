@@ -282,3 +282,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: b927075 feat(US-039): Implement Team Management page
 - Key files: client/src/pages/TeamPage.tsx
 - Notes: Clerk's useOrganization hook for member/invitation management. Role badges, invite dialog, role change dialog, remove member confirmation. Only admins/owners see action buttons.
+
+### US-040: Implement Audit Log page
+- Commit: 73cbe14 feat(US-040): Implement Audit Log page
+- Key files: src/routes/auditLog.ts, src/services/auditLogService.ts, client/src/pages/AuditLogPage.tsx
+- Notes: Admin-only audit log viewer with filtering by date/user/action/resourceType. Pagination (50/page). CSV export (up to 10k records). Link from Team page for admins.
