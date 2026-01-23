@@ -5,6 +5,7 @@
 
 import { Router, Request, Response } from 'express';
 import { requireOrgContext, type OrgContextRequest } from '../middleware/orgContext.js';
+import { runCreationRateLimiter } from '../middleware/rateLimiter.js';
 import { getProjectByIdInOrg } from '../services/projectService.js';
 import {
   listRuns,
@@ -312,7 +313,8 @@ router.get('/', requireOrgContext, (req: Request, res: Response): void => {
   void listRunsHandler(req, res);
 });
 
-router.post('/', requireOrgContext, (req: Request, res: Response): void => {
+// Apply stricter rate limit (10/minute) for run creation
+router.post('/', runCreationRateLimiter, requireOrgContext, (req: Request, res: Response): void => {
   void createRunHandler(req, res);
 });
 

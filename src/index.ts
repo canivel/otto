@@ -3,6 +3,11 @@ import express, { Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import {
+  authRateLimiter,
+  apiRateLimiter,
+  closeRateLimiterRedis,
+} from './middleware/rateLimiter.js';
 import { authRouter } from './routes/auth.js';
 import { organizationsRouter } from './routes/organizations.js';
 import { projectsRouter } from './routes/projects.js';
@@ -41,44 +46,46 @@ app.get('/', (_req: Request, res: Response) => {
   res.json({ message: 'Otto Cloud API' });
 });
 
-// Auth routes
-app.use('/api/auth', authRouter);
+// Auth routes (stricter rate limit: 10/minute)
+app.use('/api/auth', authRateLimiter, authRouter);
 
+// Device authentication routes (for CLI) - auth rate limit
+app.use('/api/auth/device', authRateLimiter, deviceRouter);
+
+// API routes (general rate limit: 100/minute)
 // Organization routes
-app.use('/api/orgs', organizationsRouter);
+app.use('/api/orgs', apiRateLimiter, organizationsRouter);
 
 // Project routes
-app.use('/api/projects', projectsRouter);
+app.use('/api/projects', apiRateLimiter, projectsRouter);
 
 // PRD routes (nested under projects)
-app.use('/api/projects/:projectId/prd', prdsRouter);
+app.use('/api/projects/:projectId/prd', apiRateLimiter, prdsRouter);
 
 // Story routes (nested under projects)
-app.use('/api/projects/:projectId/stories', storiesRouter);
+app.use('/api/projects/:projectId/stories', apiRateLimiter, storiesRouter);
 
 // GitHub routes
-app.use('/api/github', githubRouter);
+app.use('/api/github', apiRateLimiter, githubRouter);
 
-// Run routes (nested under projects)
-app.use('/api/projects/:projectId/runs', runsRouter);
+// Run routes - POST uses stricter limit, GET uses general limit
+// Run creation has specific rate limiter applied in the router
+app.use('/api/projects/:projectId/runs', apiRateLimiter, runsRouter);
 
 // Stripe billing routes
-app.use('/api/stripe', stripeRouter);
+app.use('/api/stripe', apiRateLimiter, stripeRouter);
 
 // Usage routes (nested under orgs)
-app.use('/api/orgs', usageRouter);
+app.use('/api/orgs', apiRateLimiter, usageRouter);
 
 // Billing routes (nested under orgs)
-app.use('/api/orgs', billingRouter);
+app.use('/api/orgs', apiRateLimiter, billingRouter);
 
 // Webhook routes (nested under projects)
-app.use('/api/projects/:projectId/webhooks', webhooksRouter);
+app.use('/api/projects/:projectId/webhooks', apiRateLimiter, webhooksRouter);
 
 // API keys routes
-app.use('/api/api-keys', apiKeysRouter);
-
-// Device authentication routes (for CLI)
-app.use('/api/auth/device', deviceRouter);
+app.use('/api/api-keys', apiRateLimiter, apiKeysRouter);
 
 // 404 handler for unmatched routes (must be after all routes)
 app.use(notFoundHandler);
@@ -100,6 +107,7 @@ export function startServer(): HttpServer {
 
 export function stopServer(): void {
   closeWebSocketServer();
+  closeRateLimiterRedis();
   httpServer.close();
 }
 

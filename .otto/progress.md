@@ -212,3 +212,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 235eba8 feat(US-051): Implement CLI run commands
 - Key files: cli/src/commands/runs.ts, src/routes/runs.ts
 - Notes: Commands: start (--story, --agent, --watch), list (--status, --json), logs [runId] (--follow), watch [runId]. WebSocket for real-time log streaming with HTTP polling fallback. Progress spinner. Non-zero exit on failure.
+
+### US-056: Add comprehensive error handling and logging
+- Commit: 3b60171 feat(US-056): Add comprehensive error handling and logging
+- Key files: src/utils/logger.ts, src/utils/errors.ts, src/middleware/errorHandler.ts, src/middleware/requestLogger.ts
+- Notes: Winston logger with console (dev) and JSON (prod) formats. Custom error classes (NotFoundError, ValidationError, etc.). Global error handler never exposes internal errors. Request ID in all logs/responses.
