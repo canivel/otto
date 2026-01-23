@@ -6,6 +6,8 @@
 import { Octokit } from '@octokit/rest';
 import { createAppAuth } from '@octokit/auth-app';
 import { eq } from 'drizzle-orm';
+import fs from 'fs';
+import path from 'path';
 import { getDb } from '../db/index.js';
 import {
   githubInstallations,
@@ -24,12 +26,42 @@ export interface GitHubAppConfig {
 }
 
 /**
+ * Load the GitHub private key from various sources
+ * Supports: file path, base64 encoded, or inline with escaped newlines
+ * @returns Private key string or null if not configured
+ */
+function loadPrivateKey(): string | null {
+  // Option 1: File path (recommended for local development)
+  const keyPath = process.env['GITHUB_PRIVATE_KEY_PATH'];
+  if (keyPath) {
+    const resolvedPath = path.isAbsolute(keyPath) ? keyPath : path.resolve(process.cwd(), keyPath);
+    if (fs.existsSync(resolvedPath)) {
+      return fs.readFileSync(resolvedPath, 'utf8');
+    }
+  }
+
+  // Option 2: Base64 encoded (for production/containers)
+  const base64Key = process.env['GITHUB_PRIVATE_KEY_BASE64'];
+  if (base64Key) {
+    return Buffer.from(base64Key, 'base64').toString('utf8');
+  }
+
+  // Option 3: Inline with escaped newlines (legacy)
+  const inlineKey = process.env['GITHUB_PRIVATE_KEY'];
+  if (inlineKey) {
+    return inlineKey.replace(/\\n/g, '\n');
+  }
+
+  return null;
+}
+
+/**
  * Get GitHub App configuration from environment variables
  * @returns GitHub App config or null if not configured
  */
 export function getGitHubAppConfig(): GitHubAppConfig | null {
   const appId = process.env['GITHUB_APP_ID'];
-  const privateKey = process.env['GITHUB_PRIVATE_KEY'];
+  const privateKey = loadPrivateKey();
   const clientId = process.env['GITHUB_CLIENT_ID'];
   const clientSecret = process.env['GITHUB_CLIENT_SECRET'];
 
@@ -37,12 +69,9 @@ export function getGitHubAppConfig(): GitHubAppConfig | null {
     return null;
   }
 
-  // Handle escaped newlines in private key (common in env vars)
-  const normalizedPrivateKey = privateKey.replace(/\\n/g, '\n');
-
   return {
     appId,
-    privateKey: normalizedPrivateKey,
+    privateKey,
     clientId,
     clientSecret,
   };
