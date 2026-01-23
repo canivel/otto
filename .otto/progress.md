@@ -292,3 +292,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 51bccff feat(US-052): Create API documentation page
 - Key files: src/docs/openapi.yaml, src/routes/docs.ts, client/src/pages/DocsPage.tsx
 - Notes: Swagger UI at /api/docs. OpenAPI 3.0 spec with all endpoints, auth section, webhook events. DocsPage with tabs for explorer, code examples, webhooks, auth. Sidebar link added.
+
+### US-053: Implement web browsing capability for agents
+- Commit: 957c74c feat(US-036): Implement Runs list and detail pages (bundled)
+- Key files: skills/web-browse/, docker/agent-runner/Dockerfile
+- Notes: Puppeteer-based web browsing skill with sandboxed access. Blocks internal networks (10.x, 172.16-31.x, 192.168.x, localhost). 30s timeout. Audit logging of all URLs. fetch/screenshot commands via CLI.
