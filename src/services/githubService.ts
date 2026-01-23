@@ -211,12 +211,14 @@ export function getInstallUrl(): string {
     throw new Error('GitHub App is not configured');
   }
 
-  // GitHub App installation URL format
-  // Users can install from: https://github.com/apps/<app-name>/installations/new
-  // Or we can use the app ID with: https://github.com/settings/installations
-  // For direct installation: https://github.com/apps/<app-slug>
-  // The safest approach is to use the GitHub Apps settings page
-  return `https://github.com/apps`;
+  // Get the app slug from environment
+  const appSlug = process.env['GITHUB_APP_SLUG'];
+  if (!appSlug) {
+    throw new Error('GITHUB_APP_SLUG is not configured');
+  }
+
+  // GitHub App installation URL: https://github.com/apps/<app-slug>/installations/new
+  return `https://github.com/apps/${appSlug}/installations/new`;
 }
 
 /**
