@@ -11,6 +11,7 @@ import {
   Users,
   CreditCard,
   Settings,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Moon,
@@ -30,6 +31,7 @@ const navItems = [
   { name: 'Team', href: '/team', icon: Users },
   { name: 'Billing', href: '/billing', icon: CreditCard },
   { name: 'Settings', href: '/settings', icon: Settings },
+  { name: 'API Docs', href: '/docs', icon: BookOpen },
 ]
 
 // Local storage keys

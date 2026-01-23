@@ -1,0 +1,1661 @@
+openapi: 3.0.3
+info:
+  title: Otto Cloud API
+  version: 1.0.0
+  description: |
+    Otto Cloud API enables teams to run autonomous coding agents in the cloud.
+
+    ## Overview
+    The Otto Cloud platform allows you to:
+    - Create and manage projects
+    - Upload and manage PRDs (Product Requirements Documents)
+    - Start and monitor agent runs
+    - Manage webhooks for real-time notifications
+    - Track usage and billing
+
+    ## Authentication
+    Otto Cloud supports two authentication methods:
+
+    ### 1. Clerk Session (Web App)
+    For web application users, authentication is handled via Clerk sessions.
+    Include the Clerk session token in the `Authorization` header.
+
+    ### 2. API Keys (CLI/Integrations)
+    For CLI tools and integrations, use API keys.
+    Include the API key in the `Authorization` header as a Bearer token:
+    ```
+    Authorization: Bearer otto_xxxxxxxxxxxxx
+    ```
+
+    ### Organization Context
+    Most endpoints require an organization context. Include your organization ID
+    in the `x-org-id` header:
+    ```
+    x-org-id: org_xxxxxxxxxxxxx
+    ```
+
+    ## Rate Limits
+    - Authentication endpoints: 10 requests/minute
+    - API endpoints: 100 requests/minute
+    - Run creation: 10 requests/minute
+
+    Rate limit headers are included in responses:
+    - `X-RateLimit-Limit`: Maximum requests allowed
+    - `X-RateLimit-Remaining`: Requests remaining
+    - `X-RateLimit-Reset`: Time when limit resets (Unix timestamp)
+
+servers:
+  - url: https://api.otto.cloud
+    description: Production
+  - url: http://localhost:3000
+    description: Local development
+
+tags:
+  - name: Authentication
+    description: User and device authentication
+  - name: Organizations
+    description: Organization management
+  - name: Projects
+    description: Project management
+  - name: PRDs
+    description: Product Requirements Document management
+  - name: Stories
+    description: User story management
+  - name: Runs
+    description: Agent run execution and monitoring
+  - name: Webhooks
+    description: Webhook configuration and delivery
+  - name: API Keys
+    description: API key management
+  - name: Usage
+    description: Usage tracking and billing
+  - name: Health
+    description: Health check endpoints
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: API key or Clerk session token
+    OrgContext:
+      type: apiKey
+      in: header
+      name: x-org-id
+      description: Organization ID for multi-tenant context
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          example: ValidationError
+        message:
+          type: string
+          example: Invalid request parameters
+
+    Pagination:
+      type: object
+      properties:
+        total:
+          type: integer
+          example: 100
+        limit:
+          type: integer
+          example: 20
+        offset:
+          type: integer
+          example: 0
+        hasMore:
+          type: boolean
+          example: true
+
+    Organization:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        name:
+          type: string
+          example: "Acme Corp"
+        slug:
+          type: string
+          example: "acme-corp"
+        plan:
+          type: string
+          enum: [free, starter, pro, enterprise]
+          example: "pro"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "My Project"
+        slug:
+          type: string
+          example: "my-project"
+        description:
+          type: string
+          nullable: true
+        githubRepoUrl:
+          type: string
+          nullable: true
+          example: "https://github.com/acme/my-project"
+        githubInstallationId:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          example: "main"
+        defaultAgent:
+          type: string
+          enum: [claude, openai]
+          example: "claude"
+        status:
+          type: string
+          enum: [active, archived, paused]
+          example: "active"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PRD:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          example: 1
+        content:
+          type: object
+          description: PRD content in Otto format
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Story:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        storyId:
+          type: string
+          example: "US-001"
+        title:
+          type: string
+          example: "Implement user authentication"
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [open, in_progress, done, blocked]
+          example: "open"
+        dependsOn:
+          type: array
+          items:
+            type: string
+          nullable: true
+          example: ["US-000"]
+        acceptanceCriteria:
+          type: array
+          items:
+            type: string
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    Run:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        storyId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+          enum: [pending, running, success, failed, cancelled]
+          example: "running"
+        agent:
+          type: string
+          enum: [claude, openai]
+          example: "claude"
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        durationMs:
+          type: integer
+          nullable: true
+        tokensUsed:
+          type: integer
+          nullable: true
+        cost:
+          type: string
+          nullable: true
+          example: "0.50"
+        commitSha:
+          type: string
+          nullable: true
+          example: "abc123def456"
+        errorMessage:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    RunLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum: [stdout, stderr, system]
+          example: "stdout"
+        content:
+          type: string
+          example: "Building project..."
+
+    Webhook:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+          example: "https://example.com/webhook"
+        events:
+          type: array
+          items:
+            type: string
+            enum: [run.started, run.completed, run.failed, story.completed]
+          example: ["run.completed", "run.failed"]
+        active:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        webhookId:
+          type: string
+          format: uuid
+        event:
+          type: string
+          example: "run.completed"
+        payload:
+          type: object
+        responseStatus:
+          type: integer
+          nullable: true
+          example: 200
+        responseBody:
+          type: string
+          nullable: true
+        deliveredAt:
+          type: string
+          format: date-time
+
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Production API Key"
+        maskedKey:
+          type: string
+          example: "otto_****abc123"
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    DeviceCodeResponse:
+      type: object
+      properties:
+        device_code:
+          type: string
+          description: Code for polling
+        user_code:
+          type: string
+          description: Code displayed to user
+          example: "ABCD-EFGH"
+        verification_uri:
+          type: string
+          format: uri
+          description: Base URL for verification
+        verification_uri_complete:
+          type: string
+          format: uri
+          description: Full URL with code pre-filled
+        expires_in:
+          type: integer
+          description: Seconds until expiration
+          example: 300
+        interval:
+          type: integer
+          description: Polling interval in seconds
+          example: 5
+
+security:
+  - BearerAuth: []
+    OrgContext: []
+
+paths:
+  # Authentication
+  /api/auth/sync:
+    post:
+      tags: [Authentication]
+      summary: Sync user to local database
+      description: |
+        Called after Clerk login to ensure the user exists in the local database.
+        Creates or updates the user record.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User synced (already exists)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      email:
+                        type: string
+                      name:
+                        type: string
+                      avatarUrl:
+                        type: string
+                  created:
+                    type: boolean
+                    example: false
+        '201':
+          description: User created
+        '401':
+          description: Not authenticated
+
+  /api/auth/device/code:
+    post:
+      tags: [Authentication]
+      summary: Request device code for CLI authentication
+      description: |
+        Initiates the OAuth 2.0 Device Authorization Grant flow.
+        Returns a device code for polling and a user code to display.
+      security: []
+      responses:
+        '200':
+          description: Device code created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCodeResponse'
+              example:
+                device_code: "abc123def456"
+                user_code: "ABCD-EFGH"
+                verification_uri: "https://app.otto.cloud/device"
+                verification_uri_complete: "https://app.otto.cloud/device?code=ABCD-EFGH"
+                expires_in: 300
+                interval: 5
+
+  /api/auth/device/token:
+    post:
+      tags: [Authentication]
+      summary: Poll for access token
+      description: |
+        Poll this endpoint with the device code to check if the user has authorized the device.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - device_code
+                - grant_type
+              properties:
+                device_code:
+                  type: string
+                grant_type:
+                  type: string
+                  enum: ["urn:ietf:params:oauth:grant-type:device_code"]
+            example:
+              device_code: "abc123def456"
+              grant_type: "urn:ietf:params:oauth:grant-type:device_code"
+      responses:
+        '200':
+          description: Device authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                    example: "otto_xxxxxxxxxxxx"
+                  token_type:
+                    type: string
+                    example: "Bearer"
+                  org_id:
+                    type: string
+        '400':
+          description: Authorization pending or expired
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    enum: [authorization_pending, expired_token, slow_down]
+                  error_description:
+                    type: string
+
+  /api/auth/device/verify:
+    post:
+      tags: [Authentication]
+      summary: Verify device code
+      description: |
+        Called from the browser after user logs in to authorize the device.
+        Requires Clerk authentication.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - user_code
+              properties:
+                user_code:
+                  type: string
+                  example: "ABCD-EFGH"
+      responses:
+        '200':
+          description: Device verified
+        '404':
+          description: Device code not found or expired
+
+  # Organizations
+  /api/orgs:
+    get:
+      tags: [Organizations]
+      summary: List user's organizations
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of organizations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  organizations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Organization'
+
+  /api/orgs/sync:
+    post:
+      tags: [Organizations]
+      summary: Sync organization from Clerk
+      description: |
+        Syncs the active organization from Clerk session to local database.
+        Also syncs the user's membership.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Organization synced
+        '201':
+          description: Organization created
+        '400':
+          description: No organization selected
+
+  /api/orgs/{orgId}:
+    get:
+      tags: [Organizations]
+      summary: Get organization details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Organization details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  organization:
+                    $ref: '#/components/schemas/Organization'
+                  membership:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      role:
+                        type: string
+                        enum: [owner, admin, member]
+        '403':
+          description: Not a member of this organization
+        '404':
+          description: Organization not found
+
+  # Projects
+  /api/projects:
+    get:
+      tags: [Projects]
+      summary: List projects
+      description: List all projects in the organization with pagination.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  projects:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Projects]
+      summary: Create project
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  example: "My New Project"
+                slug:
+                  type: string
+                  description: Auto-generated from name if not provided
+                description:
+                  type: string
+                githubRepoUrl:
+                  type: string
+                githubInstallationId:
+                  type: string
+                defaultBranch:
+                  type: string
+                  default: "main"
+                defaultAgent:
+                  type: string
+                  enum: [claude, openai]
+                  default: "claude"
+            example:
+              name: "My New Project"
+              description: "A new project description"
+              githubRepoUrl: "https://github.com/acme/my-project"
+              defaultBranch: "main"
+              defaultAgent: "claude"
+      responses:
+        '201':
+          description: Project created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project:
+                    $ref: '#/components/schemas/Project'
+        '400':
+          description: Validation error
+        '409':
+          description: Duplicate slug
+
+  /api/projects/{id}:
+    get:
+      tags: [Projects]
+      summary: Get project details
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Project details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project:
+                    $ref: '#/components/schemas/Project'
+        '404':
+          description: Project not found
+
+    patch:
+      tags: [Projects]
+      summary: Update project
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                description:
+                  type: string
+                githubRepoUrl:
+                  type: string
+                defaultBranch:
+                  type: string
+                defaultAgent:
+                  type: string
+                  enum: [claude, openai]
+                status:
+                  type: string
+                  enum: [active, archived, paused]
+      responses:
+        '200':
+          description: Project updated
+        '404':
+          description: Project not found
+        '409':
+          description: Duplicate slug
+
+    delete:
+      tags: [Projects]
+      summary: Delete project
+      description: Soft delete (archives) the project.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Project deleted
+        '404':
+          description: Project not found
+
+  # PRDs
+  /api/projects/{projectId}/prd:
+    get:
+      tags: [PRDs]
+      summary: Get current PRD
+      description: Returns the latest version of the PRD and associated stories.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current PRD
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  prd:
+                    $ref: '#/components/schemas/PRD'
+                  stories:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Story'
+        '404':
+          description: PRD not found
+
+    post:
+      tags: [PRDs]
+      summary: Create or update PRD
+      description: |
+        Creates a new PRD version. Stories are automatically extracted from the content.
+
+        The PRD content should follow the Otto PRD format:
+        ```json
+        {
+          "version": 1,
+          "project": "Project Name",
+          "stories": [
+            {
+              "id": "US-001",
+              "title": "Story title",
+              "description": "Description",
+              "dependsOn": [],
+              "acceptanceCriteria": ["Criteria 1"]
+            }
+          ]
+        }
+        ```
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: PRD content in Otto format
+      responses:
+        '201':
+          description: PRD created
+        '400':
+          description: Invalid PRD structure
+
+  /api/projects/{projectId}/prd/history:
+    get:
+      tags: [PRDs]
+      summary: List PRD versions
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of PRD versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        version:
+                          type: integer
+                        createdAt:
+                          type: string
+                          format: date-time
+                  total:
+                    type: integer
+
+  /api/projects/{projectId}/prd/{version}:
+    get:
+      tags: [PRDs]
+      summary: Get specific PRD version
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: PRD version
+        '404':
+          description: Version not found
+
+  # Stories
+  /api/projects/{projectId}/stories:
+    get:
+      tags: [Stories]
+      summary: List stories
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Filter by status (single or comma-separated)
+          schema:
+            type: string
+            example: "open,in_progress"
+      responses:
+        '200':
+          description: List of stories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stories:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Story'
+                  total:
+                    type: integer
+
+  /api/projects/{projectId}/stories/{storyId}:
+    get:
+      tags: [Stories]
+      summary: Get story details
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: storyId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Story details
+        '404':
+          description: Story not found
+
+    patch:
+      tags: [Stories]
+      summary: Update story status
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: storyId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [open, in_progress, done, blocked]
+      responses:
+        '200':
+          description: Story updated
+        '400':
+          description: Invalid status
+        '404':
+          description: Story not found
+
+  # Runs
+  /api/projects/{projectId}/runs:
+    get:
+      tags: [Runs]
+      summary: List runs
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, running, success, failed, cancelled]
+      responses:
+        '200':
+          description: List of runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Run'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Runs]
+      summary: Start a new run
+      description: |
+        Starts a new agent run. If no story is specified, automatically selects
+        the next open story based on dependency resolution.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                storyId:
+                  type: string
+                  description: Optional story ID to run
+                agent:
+                  type: string
+                  enum: [claude, openai]
+                  description: Override project's default agent
+            example:
+              storyId: "US-001"
+              agent: "claude"
+      responses:
+        '201':
+          description: Run started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run:
+                    $ref: '#/components/schemas/Run'
+        '400':
+          description: No open stories available
+        '404':
+          description: Story not found
+
+  /api/projects/{projectId}/runs/{runId}:
+    get:
+      tags: [Runs]
+      summary: Get run details
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Run details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run:
+                    $ref: '#/components/schemas/Run'
+        '404':
+          description: Run not found
+
+  /api/projects/{projectId}/runs/{runId}/logs:
+    get:
+      tags: [Runs]
+      summary: Get run logs
+      description: |
+        Returns paginated run logs. Use WebSocket for real-time streaming.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+            maximum: 1000
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        '200':
+          description: Run logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RunLog'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  # Webhooks
+  /api/projects/{projectId}/webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List webhooks
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of webhooks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhooks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Webhook'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Webhooks]
+      summary: Create webhook
+      description: |
+        Creates a new webhook. The webhook secret is returned only on creation.
+        Store it securely as it cannot be retrieved later.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - url
+                - events
+              properties:
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                    enum: [run.started, run.completed, run.failed, story.completed]
+                active:
+                  type: boolean
+                  default: true
+            example:
+              url: "https://example.com/webhook"
+              events: ["run.completed", "run.failed"]
+              active: true
+      responses:
+        '201':
+          description: Webhook created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhook:
+                    allOf:
+                      - $ref: '#/components/schemas/Webhook'
+                      - type: object
+                        properties:
+                          secret:
+                            type: string
+                            description: Store this securely - shown only once
+        '400':
+          description: Invalid URL or events
+
+  /api/projects/{projectId}/webhooks/{id}:
+    get:
+      tags: [Webhooks]
+      summary: Get webhook details
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook details
+        '404':
+          description: Webhook not found
+
+    patch:
+      tags: [Webhooks]
+      summary: Update webhook
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: Webhook updated
+        '404':
+          description: Webhook not found
+
+    delete:
+      tags: [Webhooks]
+      summary: Delete webhook
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook deleted
+        '404':
+          description: Webhook not found
+
+  /api/projects/{projectId}/webhooks/{id}/test:
+    post:
+      tags: [Webhooks]
+      summary: Test webhook
+      description: Sends a test payload to the webhook endpoint.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Test result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  deliveryId:
+                    type: string
+                  responseStatus:
+                    type: integer
+                  responseBody:
+                    type: string
+                  error:
+                    type: string
+
+  /api/projects/{projectId}/webhooks/{id}/deliveries:
+    get:
+      tags: [Webhooks]
+      summary: Get delivery history
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Delivery history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deliveries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookDelivery'
+
+  # API Keys
+  /api/api-keys:
+    get:
+      tags: [API Keys]
+      summary: List API keys
+      description: Lists the user's API keys (masked).
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of API keys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiKeys:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKey'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [API Keys]
+      summary: Create API key
+      description: |
+        Creates a new API key. The full key is returned only once.
+        Store it securely as it cannot be retrieved later.
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                expiresAt:
+                  type: string
+                  format: date-time
+                  description: Optional expiration date
+            example:
+              name: "Production API Key"
+              expiresAt: "2025-12-31T23:59:59Z"
+      responses:
+        '201':
+          description: API key created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiKey:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      key:
+                        type: string
+                        description: Full API key - shown only once
+                        example: "otto_xxxxxxxxxxxx"
+                      expiresAt:
+                        type: string
+                        format: date-time
+                      createdAt:
+                        type: string
+                        format: date-time
+                  warning:
+                    type: string
+                    example: "Store this API key securely. It will not be shown again."
+
+  /api/api-keys/{id}:
+    delete:
+      tags: [API Keys]
+      summary: Revoke API key
+      security:
+        - BearerAuth: []
+        - OrgContext: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: API key revoked
+        '404':
+          description: API key not found
+
+  # Health
+  /health:
+    get:
+      tags: [Health]
+      summary: Basic health check
+      description: Returns OK if the server is running.
+      security: []
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness check
+      description: |
+        Checks if all dependencies (database, Redis, etc.) are available.
+        Returns 503 if any dependency is unavailable.
+      security: []
+      responses:
+        '200':
+          description: All dependencies ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ready"
+                  checks:
+                    type: object
+                    properties:
+                      database:
+                        type: string
+                      redis:
+                        type: string
+        '503':
+          description: Service unavailable
+
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness check
+      description: Simple check that the process is alive.
+      security: []
+      responses:
+        '200':
+          description: Server is alive
+
+  /metrics:
+    get:
+      tags: [Health]
+      summary: Prometheus metrics
+      description: Returns metrics in Prometheus format.
+      security: []
+      responses:
+        '200':
+          description: Prometheus metrics
+          content:
+            text/plain:
+              schema:
+                type: string

@@ -26,6 +26,7 @@ import { healthRouter } from './routes/health.js';
 import { metricsRouter } from './routes/metrics.js';
 import { filesRouter } from './routes/files.js';
 import { auditLogRouter } from './routes/auditLog.js';
+import { docsRouter } from './routes/docs.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { logger } from './utils/logger.js';
 
@@ -51,6 +52,9 @@ app.use('/health', healthRouter);
 
 // Metrics endpoint for Prometheus scraping (no auth required)
 app.use('/metrics', metricsRouter);
+
+// API documentation (Swagger UI) - no auth required
+app.use('/api/docs', docsRouter);
 
 app.get('/', (_req: Request, res: Response) => {
   res.json({ message: 'Otto Cloud API' });
@@ -116,6 +120,7 @@ export function startServer(): HttpServer {
   httpServer.listen(PORT, () => {
     logger.info(`Server running on port ${PORT}`);
     logger.info(`WebSocket server available at ws://localhost:${PORT}/ws`);
+    logger.info(`API documentation available at http://localhost:${PORT}/api/docs`);
   });
 
   return httpServer;

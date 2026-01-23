@@ -1317,7 +1317,7 @@
     {
       "id": "US-040",
       "title": "Implement Audit Log page",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-039",
         "US-008"
@@ -1337,8 +1337,8 @@
         "Negative case: Non-admin gets 403 on audit log endpoint"
       ],
       "startedAt": "2026-01-23T15:08:29.037743+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-23T15:08:29.037753+00:00"
+      "completedAt": "2026-01-23T17:04:32.573670+00:00",
+      "updatedAt": "2026-01-23T17:04:32.573652+00:00"
     },
     {
       "id": "US-041",
@@ -1394,7 +1394,7 @@
     {
       "id": "US-043",
       "title": "Implement Billing page in frontend",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-042"
       ],
@@ -1411,9 +1411,9 @@
         "Example: Usage updates after each run completes",
         "Negative case: No payment method shows setup prompt"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T23:01:52.604651+00:00"
+      "startedAt": "2026-01-23T17:04:34.978516+00:00",
+      "completedAt": "2026-01-23T17:10:03.628979+00:00",
+      "updatedAt": "2026-01-23T17:10:03.628960+00:00"
     },
     {
       "id": "US-044",
@@ -1588,7 +1588,7 @@
     {
       "id": "US-051",
       "title": "Implement CLI run commands",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-050"
       ],
@@ -1606,14 +1606,14 @@
         "Example: `otto-cloud runs start` begins run and shows live output",
         "Negative case: Run failure shows error and non-zero exit code"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T23:30:27.724861+00:00"
+      "startedAt": "2026-01-23T17:10:06.006739+00:00",
+      "completedAt": "2026-01-23T17:14:20.437482+00:00",
+      "updatedAt": "2026-01-23T17:14:20.437461+00:00"
     },
     {
       "id": "US-052",
       "title": "Create API documentation page",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-029"
       ],
@@ -1630,7 +1630,10 @@
         "Add webhook events documentation",
         "Example: /api/docs shows interactive API explorer",
         "Negative case: Unauthenticated requests show auth requirement"
-      ]
+      ],
+      "startedAt": "2026-01-23T17:14:23.189767+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-23T17:14:23.189777+00:00"
     },
     {
       "id": "US-053",
