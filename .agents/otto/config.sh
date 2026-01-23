@@ -5,6 +5,9 @@
 # Set Claude as the default agent (codex is not installed)
 DEFAULT_AGENT="claude"
 
+# Use streaming wrapper for real-time output visibility
+AGENT_CMD=".agents/otto/claude-stream.sh {prompt}"
+
 # PRD_PATH=".agents/tasks/prd.json"
 # PROGRESS_PATH=".otto/progress.md"
 # GUARDRAILS_PATH=".otto/guardrails.md"

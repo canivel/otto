@@ -222,3 +222,18 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 42c2082 feat(US-057): Implement rate limiting
 - Key files: src/middleware/rateLimiter.ts, src/index.ts, src/routes/runs.ts
 - Notes: express-rate-limit + rate-limit-redis. Limits: auth 10/min, API 100/min, runs 10/min. Redis-based distributed limiting. Org-based separate limits. 429 with retry-after header.
+
+### US-058: Implement health checks and monitoring endpoints
+- Commit: de5351a feat(US-059): Add Docker Compose (includes US-058)
+- Key files: src/routes/health.ts, src/routes/metrics.ts, src/services/metricsService.ts, src/middleware/metricsMiddleware.ts
+- Notes: GET /health, /health/ready (DB+Redis+K8s), /health/live endpoints. Prometheus /metrics with prom-client. Request count, latency, error rate tracking. 5s timeout on health checks.
+
+### US-060: Create CI/CD pipeline with GitHub Actions
+- Commit: 9e149a3 feat(US-060): Create CI/CD pipeline with GitHub Actions
+- Key files: .github/workflows/ci.yml, .github/workflows/deploy.yml, README.md
+- Notes: CI runs on push/PR to main (lint, typecheck, test, build). Deploy triggers on release/tag, publishes to npm and GitHub Container Registry. Status badges added to README.
+
+### US-059: Add Docker Compose for local development
+- Commit: de5351a feat(US-059): Add Docker Compose for local development
+- Key files: docker-compose.yml, docker-compose.override.yml, package.json, README.md
+- Notes: PostgreSQL 16 and Redis 7 with volumes for persistence. otto-network bridge network. npm scripts: docker:up, docker:down. Fixed lint/typecheck issues in health/metrics routes.

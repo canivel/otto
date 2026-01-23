@@ -58,7 +58,9 @@ fi
 
 DEFAULT_MAX_ITERATIONS=25
 DEFAULT_NO_COMMIT=false
-DEFAULT_STALE_SECONDS=0
+# Reset stories stuck in_progress for more than 30 minutes (1800 seconds)
+# This prevents stories from being stuck forever if Otto crashes or times out
+DEFAULT_STALE_SECONDS=1800
 DEFAULT_MAX_RETRIES=3
 DEFAULT_RETRY_DELAY=10
 DEFAULT_MAX_STORY_FAILURES=3
@@ -1006,6 +1008,72 @@ init_story_failures() {
   echo "{}" > "$STORY_FAILURES_FILE"
 }
 
+# Reset any stories stuck in in_progress state for too long
+# This runs at startup to clean up after crashes/timeouts
+reset_stale_stories() {
+  if [ "$STALE_SECONDS" -eq 0 ]; then
+    return
+  fi
+
+  local reset_count
+  reset_count=$($PYTHON_CMD - "$PRD_PATH" "$STALE_SECONDS" <<'PY'
+import json
+import sys
+from pathlib import Path
+from datetime import datetime, timezone
+
+prd_path = Path(sys.argv[1])
+stale_seconds = int(sys.argv[2])
+
+if not prd_path.exists():
+    print("0")
+    sys.exit(0)
+
+def parse_ts(val):
+    if not val:
+        return None
+    try:
+        ts = val.replace("Z", "+00:00")
+        return datetime.fromisoformat(ts)
+    except Exception:
+        return None
+
+data = json.loads(prd_path.read_text())
+stories = data.get("stories", [])
+now = datetime.now(timezone.utc)
+reset_count = 0
+reset_ids = []
+
+for story in stories:
+    if not isinstance(story, dict):
+        continue
+    if story.get("status", "").lower() != "in_progress":
+        continue
+
+    started = parse_ts(story.get("startedAt"))
+    if started is None or (now - started).total_seconds() > stale_seconds:
+        story["status"] = "open"
+        story["startedAt"] = None
+        story["completedAt"] = None
+        story["updatedAt"] = now.isoformat()
+        reset_count += 1
+        reset_ids.append(story.get("id", "?"))
+
+if reset_count > 0:
+    prd_path.write_text(json.dumps(data, indent=2) + "\n")
+    # Print reset story IDs to stderr for logging
+    for sid in reset_ids:
+        print(f"  - {sid}", file=sys.stderr)
+
+print(reset_count)
+PY
+)
+
+  if [ "$reset_count" -gt 0 ]; then
+    echo "Reset $reset_count stale in_progress stories (stuck > ${STALE_SECONDS}s):"
+  fi
+}
+
 get_story_failure_count() {
   local story_id="$1"
   if [ ! -f "$STORY_FAILURES_FILE" ]; then
@@ -1309,11 +1377,15 @@ echo "Otto mode: $MODE"
 echo "Max iterations: $MAX_ITERATIONS"
 echo "Max retries per iteration: $MAX_RETRIES"
 echo "Max story failures before blocking: $MAX_STORY_FAILURES"
+echo "Stale story timeout: ${STALE_SECONDS}s"
 echo "PRD: $PRD_PATH"
 HAS_ERROR="false"
 
 # Initialize story failure tracking
 init_story_failures
+
+# Reset any stories stuck in_progress from previous runs
+reset_stale_stories
 
 for i in $(seq 1 "$MAX_ITERATIONS"); do
   echo ""
