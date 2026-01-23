@@ -1,12 +1,12 @@
 openapi: 3.0.3
 info:
-  title: Otto Cloud API
+  title: Otto Agent API
   version: 1.0.0
   description: |
-    Otto Cloud API enables teams to run autonomous coding agents in the cloud.
+    Otto Agent API enables teams to run autonomous coding agents.
 
     ## Overview
-    The Otto Cloud platform allows you to:
+    Otto Agent allows you to:
     - Create and manage projects
     - Upload and manage PRDs (Product Requirements Documents)
     - Start and monitor agent runs
@@ -14,7 +14,7 @@ info:
     - Track usage and billing
 
     ## Authentication
-    Otto Cloud supports two authentication methods:
+    Otto Agent supports two authentication methods:
 
     ### 1. Clerk Session (Web App)
     For web application users, authentication is handled via Clerk sessions.
@@ -45,6 +45,8 @@ info:
     - `X-RateLimit-Reset`: Time when limit resets (Unix timestamp)
 
 servers:
+  - url: https://api.ottoagent.dev
+    description: Production
   - url: http://localhost:3005
     description: Local development
 
@@ -468,8 +470,8 @@ paths:
               example:
                 device_code: "abc123def456"
                 user_code: "ABCD-EFGH"
-                verification_uri: "http://localhost:5173/device"
-                verification_uri_complete: "http://localhost:5173/device?code=ABCD-EFGH"
+                verification_uri: "https://app.ottoagent.dev/device"
+                verification_uri_complete: "https://app.ottoagent.dev/device?code=ABCD-EFGH"
                 expires_in: 300
                 interval: 5
 

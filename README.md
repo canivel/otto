@@ -1,8 +1,10 @@
-# Otto Cloud
+# Otto Agent
 
 ![Otto](otto.png)
 
-Otto Cloud is the hosted platform for running autonomous AI coding agents at scale. It provides a web dashboard, REST API, and Kubernetes-based agent execution.
+**[ottoagent.dev](https://ottoagent.dev)** - The autonomous coding agent platform.
+
+Otto Agent enables teams to run AI coding agents at scale. It provides a web dashboard, REST API, and Kubernetes-based agent execution.
 
 > **Note:** This is a private, closed-source project.
 
@@ -115,7 +117,9 @@ VITE_CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
 
 ## API Reference
 
-Base URL: `http://localhost:3005` (development)
+Base URL:
+- Production: `https://api.ottoagent.dev`
+- Development: `http://localhost:3005`
 
 ### Authentication
 
@@ -227,7 +231,7 @@ See [docs/deployment.md](docs/deployment.md) for:
 
 ## Otto CLI (Local Agent Runner)
 
-Otto CLI is a minimal, file-based agent loop for running autonomous coding agents locally. It's useful for development and testing before deploying to Otto Cloud.
+Otto CLI is a minimal, file-based agent loop for running autonomous coding agents locally. It's useful for development and testing before deploying to Otto Agent.
 
 ### How It Works
 

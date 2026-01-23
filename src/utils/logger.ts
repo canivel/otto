@@ -29,7 +29,7 @@ function createLogger(): winston.Logger {
 
   const logger = winston.createLogger({
     level: isTest ? 'error' : (process.env['LOG_LEVEL'] ?? 'info'),
-    defaultMeta: { service: 'otto-cloud' },
+    defaultMeta: { service: 'otto-agent' },
     format: combine(
       errors({ stack: true }),
       timestamp({ format: 'YYYY-MM-DD HH:mm:ss' })
