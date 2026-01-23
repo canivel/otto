@@ -1687,7 +1687,7 @@
     {
       "id": "US-055",
       "title": "Implement landing page",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-026"
       ],
@@ -1705,9 +1705,9 @@
         "Example: Landing page loads without authentication",
         "Negative case: Authenticated users redirected to dashboard"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T23:49:28.970295+00:00"
+      "startedAt": "2026-01-23T17:48:42.472484+00:00",
+      "completedAt": "2026-01-23T17:48:42.472481+00:00",
+      "updatedAt": "2026-01-23T17:48:42.472465+00:00"
     },
     {
       "id": "US-056",

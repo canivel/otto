@@ -302,3 +302,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: eadb238 feat(US-054): Implement artifact storage with S3-compatible storage
 - Key files: src/services/storageService.ts, src/routes/artifacts.ts, src/workers/runWorker.ts
 - Notes: S3 storage with presigned URLs. Artifacts organized by org/project/run path. Upload after run completion via [OTTO_ARTIFACT] log markers. 403 for cross-org access.
+
+### US-055: Implement landing page
+- Commit: 957c74c feat(US-036): Implement Runs list and detail pages (bundled)
+- Key files: client/src/pages/LandingPage.tsx
+- Notes: Full landing page with hero, features (6 cards), how it works (4 steps), pricing (Free/Pro/Enterprise), FAQ (6 items), footer. Dark mode toggle. Auth users redirected to dashboard. Responsive design.
