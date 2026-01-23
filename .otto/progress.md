@@ -272,3 +272,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 4047927 feat(US-037): Implement terminal emulator for live run viewing
 - Key files: client/src/components/Terminal.tsx, client/src/pages/RunDetailPage.tsx
 - Notes: xterm.js with WebGL renderer, WebSocket real-time logs, color coding (stdout=white, stderr=red, system=yellow), auto-scroll with pause, fullscreen toggle, reconnecting on disconnect.
+
+### US-038: Implement file browser for project artifacts
+- Commit: 1da935e feat(US-038): Implement file browser for project artifacts
+- Key files: src/services/fileService.ts, src/routes/files.ts, client/src/components/FileBrowser.tsx
+- Notes: Backend fetches files from GitHub via Octokit. Tree view with expand/collapse. Syntax highlighting via Monaco. Image preview. Binary files show download option.
