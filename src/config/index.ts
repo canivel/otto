@@ -14,6 +14,13 @@ export interface StripeConfig {
   webhookSecret: string;
 }
 
+export interface S3Config {
+  bucket: string;
+  region: string;
+  accessKeyId: string | undefined;
+  secretAccessKey: string | undefined;
+}
+
 export interface Config {
   port: number;
   nodeEnv: string;
@@ -23,6 +30,7 @@ export interface Config {
   redisUrl: string;
   k8s: K8sConfig;
   stripe: StripeConfig;
+  s3: S3Config;
 }
 
 function getEnvVar(key: string, defaultValue?: string): string {
@@ -71,6 +79,12 @@ export function loadConfig(): Config {
     stripe: {
       secretKey: getEnvVar('STRIPE_SECRET_KEY', ''),
       webhookSecret: getEnvVar('STRIPE_WEBHOOK_SECRET', ''),
+    },
+    s3: {
+      bucket: getEnvVar('S3_BUCKET', 'otto-cloud-artifacts'),
+      region: getEnvVar('S3_REGION', 'us-east-1'),
+      accessKeyId: getOptionalEnvVar('AWS_ACCESS_KEY_ID'),
+      secretAccessKey: getOptionalEnvVar('AWS_SECRET_ACCESS_KEY'),
     },
   };
 }

@@ -37,6 +37,7 @@ import {
 import { updateStoryStatusByUuid } from '../services/storyService.js';
 import { getRunLogs } from '../services/runLogService.js';
 import { recordAndReportUsage } from '../services/usageService.js';
+import { uploadRunArtifacts } from '../services/storageService.js';
 
 /**
  * Worker instance singleton
@@ -198,15 +199,61 @@ async function parseTokensFromLogs(runId: string): Promise<number> {
 }
 
 /**
+ * Artifact info parsed from logs
+ */
+interface ArtifactInfo {
+  path: string;
+  contentType: string;
+  content: string; // Base64 encoded content
+}
+
+/**
+ * Parse artifacts from run logs
+ * Looks for [OTTO_ARTIFACT] markers in the logs
+ * Format: [OTTO_ARTIFACT] <path> <contentType> <base64Content>
+ *
+ * @param runId - Run ID
+ * @returns Array of artifact info
+ */
+async function parseArtifactsFromLogs(runId: string): Promise<ArtifactInfo[]> {
+  try {
+    const logs = await getRunLogs(runId, { limit: 2000 });
+    const artifacts: ArtifactInfo[] = [];
+
+    for (const log of logs.logs) {
+      // Look for artifact markers
+      // Format: [OTTO_ARTIFACT] <path> <contentType> <base64Content>
+      const match = log.content.match(
+        /\[OTTO_ARTIFACT\]\s+(\S+)\s+(\S+)\s+(\S+)/i
+      );
+      if (match) {
+        const [, path, contentType, content] = match;
+        if (path && contentType && content) {
+          artifacts.push({ path, contentType, content });
+        }
+      }
+    }
+
+    return artifacts;
+  } catch (error) {
+    console.warn(`[RunWorker] Failed to parse artifacts from logs:`, error);
+    return [];
+  }
+}
+
+/**
  * Handle pod completion status and update run accordingly
  * Git commit/push is handled inside the pod, this function:
  * - Parses commit SHA from logs
  * - Updates run record with commitSha and status
  * - Updates story status to done on success
  * - Records usage and reports to Stripe
+ * - Uploads artifacts to S3
  *
  * @param runId - Run ID
  * @param storyId - Story UUID (for updating status)
+ * @param projectId - Project ID (for artifact storage)
+ * @param orgId - Organization ID (for artifact storage path)
  * @param podInfo - Pod info from K8s
  * @param startTime - When the run started
  * @param agent - Agent type ('claude' | 'openai')
@@ -214,6 +261,8 @@ async function parseTokensFromLogs(runId: string): Promise<number> {
 async function handlePodCompletion(
   runId: string,
   storyId: string | null,
+  projectId: string,
+  orgId: string,
   podInfo: PodInfo | null,
   startTime: Date,
   agent: string
@@ -287,6 +336,39 @@ async function handlePodCompletion(
     } catch (usageError) {
       // Usage tracking failure should not fail the run
       console.warn(`[RunWorker] Failed to record usage for run ${runId}:`, usageError);
+    }
+
+    // Upload artifacts after run completion
+    try {
+      const artifactInfos = await parseArtifactsFromLogs(runId);
+      if (artifactInfos.length > 0) {
+        const filesToUpload = artifactInfos.map((info) => ({
+          path: info.path,
+          content: Buffer.from(info.content, 'base64'),
+          contentType: info.contentType,
+        }));
+
+        const uploadedArtifacts = await uploadRunArtifacts(
+          runId,
+          projectId,
+          orgId,
+          filesToUpload
+        );
+
+        console.log(
+          `[RunWorker] Uploaded ${uploadedArtifacts.length} artifacts for run ${runId}`
+        );
+        await addSystemLog(
+          runId,
+          `[system] Uploaded ${uploadedArtifacts.length} artifacts`
+        );
+      }
+    } catch (artifactError) {
+      // Artifact upload failure should not fail the run
+      console.warn(
+        `[RunWorker] Failed to upload artifacts for run ${runId}:`,
+        artifactError
+      );
     }
 
     // Build result object, only including commitSha if defined
@@ -573,7 +655,15 @@ async function processRunJob(
     await job.updateProgress(90);
 
     // Handle completion and update run status
-    const result = await handlePodCompletion(runId, storyId ?? null, podInfo, startTime, agent);
+    const result = await handlePodCompletion(
+      runId,
+      storyId ?? null,
+      projectId,
+      project.orgId,
+      podInfo,
+      startTime,
+      agent
+    );
 
     // Clean up pod after completion
     if (podName && namespace) {

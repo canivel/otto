@@ -27,6 +27,7 @@ import { metricsRouter } from './routes/metrics.js';
 import { filesRouter } from './routes/files.js';
 import { auditLogRouter } from './routes/auditLog.js';
 import { docsRouter } from './routes/docs.js';
+import { artifactsRouter } from './routes/artifacts.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { logger } from './utils/logger.js';
 
@@ -103,6 +104,9 @@ app.use('/api/projects/:projectId/webhooks', apiRateLimiter, webhooksRouter);
 
 // File browser routes (nested under projects)
 app.use('/api/projects/:projectId/files', apiRateLimiter, filesRouter);
+
+// Artifacts routes (nested under projects)
+app.use('/api/projects/:projectId/artifacts', apiRateLimiter, artifactsRouter);
 
 // API keys routes
 app.use('/api/api-keys', apiRateLimiter, apiKeysRouter);
