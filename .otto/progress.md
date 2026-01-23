@@ -277,3 +277,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 1da935e feat(US-038): Implement file browser for project artifacts
 - Key files: src/services/fileService.ts, src/routes/files.ts, client/src/components/FileBrowser.tsx
 - Notes: Backend fetches files from GitHub via Octokit. Tree view with expand/collapse. Syntax highlighting via Monaco. Image preview. Binary files show download option.
+
+### US-039: Implement Team Management page
+- Commit: b927075 feat(US-039): Implement Team Management page
+- Key files: client/src/pages/TeamPage.tsx
+- Notes: Clerk's useOrganization hook for member/invitation management. Role badges, invite dialog, role change dialog, remove member confirmation. Only admins/owners see action buttons.
