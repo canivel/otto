@@ -1,4 +1,6 @@
 import { createServer, Server as HttpServer } from 'http';
+import { fileURLToPath } from 'url';
+import { resolve } from 'path';
 import express, { Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth.js';
 import { requestLogger } from './middleware/requestLogger.js';
@@ -139,6 +141,8 @@ export function stopServer(): void {
 export { app, httpServer };
 
 // Start server if running directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Handle both Unix and Windows path formats
+const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+if (isMainModule) {
   startServer();
 }

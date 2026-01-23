@@ -456,6 +456,193 @@ AGENT_CMD="my-agent -"
 AGENT_CMD="my-agent --file {prompt}"
 ```
 
+## Otto Cloud (SaaS Platform)
+
+Otto Cloud is the hosted platform for running autonomous AI coding agents at scale. It provides a web dashboard, REST API, CLI, and Kubernetes-based agent execution.
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Load Balancer                             │
+└────────────────────────┬────────────────────────────────────┘
+                         │
+         ┌───────────────┼───────────────┐
+         │               │               │
+         ▼               ▼               ▼
+┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│   API #1    │  │   API #2    │  │   API #3    │
+│  (Express)  │  │  (Express)  │  │  (Express)  │
+└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
+       │                │                │
+       └────────────────┼────────────────┘
+                        │
+         ┌──────────────┼──────────────┐
+         │              │              │
+         ▼              ▼              ▼
+┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│  PostgreSQL │  │    Redis    │  │ Kubernetes  │
+│   (Primary) │  │  (Cluster)  │  │  (Agents)   │
+└─────────────┘  └─────────────┘  └─────────────┘
+```
+
+### Components
+
+| Component | Description |
+|-----------|-------------|
+| **API Server** | Express.js REST API with WebSocket support |
+| **Frontend** | React + Vite dashboard for managing projects |
+| **PostgreSQL** | Primary database (Drizzle ORM) |
+| **Redis** | Job queues (BullMQ), rate limiting, caching |
+| **Kubernetes** | Agent runner pods for isolated execution |
+
+### Running Locally
+
+#### Prerequisites
+
+- Docker Desktop
+- Node.js 18+
+- Clerk account (free tier) for authentication
+
+#### Quick Start
+
+```bash
+# 1. Start Docker services (PostgreSQL + Redis)
+npm run docker:up
+
+# 2. Copy and configure environment
+cp .env.example .env
+# Edit .env with your Clerk keys from https://clerk.com
+
+# 3. Run database migrations
+npm run db:migrate
+
+# 4. Start backend (port 3005)
+npm run dev
+
+# 5. Start frontend (port 5173)
+npm run client:dev
+
+# 6. Open http://localhost:5173
+```
+
+#### Environment Configuration
+
+Create a `.env` file in the project root:
+
+```bash
+# Server
+PORT=3005
+NODE_ENV=development
+
+# Database (Docker Compose)
+DATABASE_URL=postgresql://otto:otto_dev_password@localhost:5433/otto_cloud
+
+# Authentication (required - get from https://clerk.com)
+CLERK_SECRET_KEY=sk_test_xxxxx
+CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
+
+# Redis
+REDIS_URL=redis://localhost:6379
+
+# Optional services
+GITHUB_APP_ID=
+STRIPE_SECRET_KEY=
+S3_BUCKET=
+```
+
+Create `client/.env` for the frontend:
+
+```bash
+VITE_API_URL=http://localhost:3005
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
+```
+
+### API Reference
+
+Base URL: `http://localhost:3005` (development)
+
+#### Authentication
+
+All API requests require authentication via:
+- **Bearer Token**: Clerk JWT token
+- **API Key**: `Authorization: Bearer otto_xxxxx`
+
+Include organization context: `X-Organization-Id: <org_id>`
+
+#### Key Endpoints
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /health` | Health check |
+| `GET /api/docs` | Swagger API documentation |
+| `GET /api/orgs` | List organizations |
+| `GET /api/projects` | List projects |
+| `POST /api/projects` | Create project |
+| `GET /api/projects/:id/prd` | Get PRD |
+| `POST /api/projects/:id/runs` | Create run |
+| `GET /api/projects/:id/runs/:runId/logs` | Get run logs |
+
+#### WebSocket API
+
+Connect to `ws://localhost:3005/ws?token=<jwt>` for real-time updates.
+
+```javascript
+// Subscribe to run logs
+{ "type": "subscribeRun", "data": { "runId": "run_abc123" } }
+
+// Receive log updates
+{ "type": "run.log", "data": { "runId": "run_abc123", "content": "..." } }
+```
+
+### CLI Tool
+
+Install the Otto Cloud CLI:
+
+```bash
+npm install -g @otto-cloud/cli
+```
+
+#### Commands
+
+```bash
+# Login
+otto-cloud login
+
+# Create project
+otto-cloud projects create --name "my-project" --agent claude
+
+# Link current directory
+otto-cloud projects link
+
+# Create and follow a run
+otto-cloud runs create --follow
+
+# View logs
+otto-cloud runs logs <run-id>
+```
+
+### Production Deployment
+
+See [docs/deployment.md](docs/deployment.md) for:
+- Docker Compose deployment
+- Kubernetes deployment with Helm
+- SSL/TLS configuration
+- Monitoring setup (Prometheus/Grafana)
+- Database migrations and backups
+
+### Documentation
+
+| Document | Description |
+|----------|-------------|
+| [docs/architecture.md](docs/architecture.md) | System architecture |
+| [docs/api.md](docs/api.md) | REST API & WebSocket reference |
+| [docs/cli.md](docs/cli.md) | CLI tool reference |
+| [docs/configuration.md](docs/configuration.md) | Environment variables |
+| [docs/deployment.md](docs/deployment.md) | Production deployment |
+
+---
+
 ## Development
 
 ### Local Setup with Docker
@@ -468,7 +655,7 @@ The project uses Docker Compose for local development dependencies (PostgreSQL a
 **Start services:**
 
 ```bash
-# Start PostgreSQL and Redis
+# Start PostgreSQL (port 5433) and Redis (port 6379)
 npm run docker:up
 
 # Or use docker-compose directly
@@ -486,10 +673,12 @@ docker-compose down -v
 ```
 
 **Default connection strings:**
-- PostgreSQL: `postgresql://otto:otto_dev_password@localhost:5432/otto_cloud`
+- PostgreSQL: `postgresql://otto:otto_dev_password@localhost:5433/otto_cloud`
 - Redis: `redis://localhost:6379`
 
-Copy `.env.example` to `.env` and update the connection strings if needed. The Docker containers use the same ports as specified in `.env.example`.
+Copy `.env.example` to `.env` and update the connection strings if needed.
+
+**Note:** PostgreSQL runs on port 5433 to avoid conflicts with local PostgreSQL installations.
 
 **Troubleshooting:**
 

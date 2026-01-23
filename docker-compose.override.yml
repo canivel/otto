@@ -4,11 +4,14 @@
 
 services:
   postgres:
-    # Expose additional port for database tools
-    ports:
-      - "5432:5432"
-    # Enable verbose logging in development
-    command: postgres -c log_statement=all -c log_duration=on
+    # Enable verbose logging
+    command: >
+      postgres
+      -c log_statement=all
+      -c log_duration=on
+    # Use trust auth method for development
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
 
   redis:
     # Expose additional port for Redis tools

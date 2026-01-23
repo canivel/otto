@@ -46,12 +46,25 @@ function createRedisClient(): Redis | null {
   try {
     const client = new Redis(config.redisUrl, {
       maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      lazyConnect: true,
+      enableOfflineQueue: true, // Allow queuing commands during connection
+      lazyConnect: true, // Connect on first command
+      connectTimeout: 5000,
+      retryStrategy: (times: number) => {
+        if (times > 3) {
+          logger.warn('Rate limiter Redis connection failed after 3 retries');
+          return null; // Stop retrying
+        }
+        return Math.min(times * 100, 1000); // Retry with backoff
+      },
     });
 
     client.on('error', (err: Error) => {
       logger.warn('Rate limiter Redis connection error:', { error: err.message });
+    });
+
+    // Connect in background, don't block module loading
+    client.connect().catch((err: Error) => {
+      logger.warn('Rate limiter Redis initial connect failed:', { error: err.message });
     });
 
     return client;
