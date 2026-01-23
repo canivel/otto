@@ -45,6 +45,7 @@
     "simple-git": "^3.30.0",
     "stripe": "^20.2.0",
     "uuid": "^9.0.0",
+    "winston": "^3.19.0",
     "ws": "^8.16.0"
   },
   "devDependencies": {

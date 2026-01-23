@@ -1,6 +1,8 @@
 import { createServer, Server as HttpServer } from 'http';
 import express, { Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
 import { organizationsRouter } from './routes/organizations.js';
 import { projectsRouter } from './routes/projects.js';
@@ -15,6 +17,7 @@ import { webhooksRouter } from './routes/webhooks.js';
 import { apiKeysRouter } from './routes/apiKeys.js';
 import { deviceRouter } from './routes/device.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
+import { logger } from './utils/logger.js';
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
@@ -23,6 +26,9 @@ const PORT = process.env['PORT'] ?? 3000;
 const httpServer: HttpServer = createServer(app);
 
 app.use(express.json());
+
+// Request logging middleware (adds request ID)
+app.use(requestLogger);
 
 // Clerk authentication middleware
 app.use(authMiddleware);
@@ -74,15 +80,19 @@ app.use('/api/api-keys', apiKeysRouter);
 // Device authentication routes (for CLI)
 app.use('/api/auth/device', deviceRouter);
 
+// 404 handler for unmatched routes (must be after all routes)
+app.use(notFoundHandler);
+
+// Global error handler (must be last middleware)
+app.use(errorHandler);
+
 export function startServer(): HttpServer {
   // Initialize WebSocket server attached to HTTP server
   initWebSocketServer(httpServer);
 
   httpServer.listen(PORT, () => {
-    // eslint-disable-next-line no-console
-    console.log(`Server running on port ${PORT}`);
-    // eslint-disable-next-line no-console
-    console.log(`WebSocket server available at ws://localhost:${PORT}/ws`);
+    logger.info(`Server running on port ${PORT}`);
+    logger.info(`WebSocket server available at ws://localhost:${PORT}/ws`);
   });
 
   return httpServer;
