@@ -267,3 +267,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 957c74c feat(US-036): Implement Runs list and detail pages
 - Key files: client/src/components/RunsList.tsx, client/src/pages/RunDetailPage.tsx, client/src/App.tsx
 - Notes: Timeline with status badges, status filtering, click-to-navigate to detail page, logs viewer with pagination, GitHub commit links for successful runs.
+
+### US-037: Implement terminal emulator for live run viewing
+- Commit: 4047927 feat(US-037): Implement terminal emulator for live run viewing
+- Key files: client/src/components/Terminal.tsx, client/src/pages/RunDetailPage.tsx
+- Notes: xterm.js with WebGL renderer, WebSocket real-time logs, color coding (stdout=white, stderr=red, system=yellow), auto-scroll with pause, fullscreen toggle, reconnecting on disconnect.
