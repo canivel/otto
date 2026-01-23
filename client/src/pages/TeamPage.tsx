@@ -70,7 +70,9 @@ import {
   RefreshCw,
   MoreHorizontal,
   AlertTriangle,
+  FileText,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 // Types
 type MemberRole = 'org:admin' | 'org:member'
@@ -473,12 +475,22 @@ export function TeamPage() {
             Manage members and roles for {organization.name}
           </p>
         </div>
-        {canManageMembers && (
-          <Button onClick={() => setIsInviteDialogOpen(true)}>
-            <UserPlus className="h-4 w-4" />
-            Invite Member
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {canManageMembers && (
+            <Button variant="outline" asChild>
+              <Link to="/team/audit-log">
+                <FileText className="h-4 w-4" />
+                Audit Log
+              </Link>
+            </Button>
+          )}
+          {canManageMembers && (
+            <Button onClick={() => setIsInviteDialogOpen(true)}>
+              <UserPlus className="h-4 w-4" />
+              Invite Member
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Error display */}

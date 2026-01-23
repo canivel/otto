@@ -1292,7 +1292,7 @@
     {
       "id": "US-039",
       "title": "Implement Team Management page",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-029",
         "US-010"
@@ -1311,13 +1311,13 @@
         "Negative case: Non-admin cannot see invite button"
       ],
       "startedAt": "2026-01-23T14:58:48.978963+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-23T14:58:48.978972+00:00"
+      "completedAt": "2026-01-23T15:08:26.606348+00:00",
+      "updatedAt": "2026-01-23T15:08:26.606332+00:00"
     },
     {
       "id": "US-040",
       "title": "Implement Audit Log page",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-039",
         "US-008"
@@ -1335,7 +1335,10 @@
         "Include export to CSV button",
         "Example: All user actions appear in audit log",
         "Negative case: Non-admin gets 403 on audit log endpoint"
-      ]
+      ],
+      "startedAt": "2026-01-23T15:08:29.037743+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-23T15:08:29.037753+00:00"
     },
     {
       "id": "US-041",

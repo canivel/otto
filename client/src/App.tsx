@@ -10,6 +10,7 @@ import { NewProjectPage } from './pages/NewProjectPage'
 import { ProjectPage } from './pages/ProjectPage'
 import { RunDetailPage } from './pages/RunDetailPage'
 import { TeamPage } from './pages/TeamPage'
+import { AuditLogPage } from './pages/AuditLogPage'
 import { BillingPage } from './pages/BillingPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AppLayout } from './layouts/AppLayout'
@@ -112,7 +113,8 @@ function AppContent() {
           <Route path="/projects/:id/runs/:runId" element={<RunDetailPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/team/*" element={<TeamPage />} />
+          <Route path="/team" element={<TeamPage />} />
+          <Route path="/team/audit-log" element={<AuditLogPage />} />
           <Route path="/billing" element={<BillingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

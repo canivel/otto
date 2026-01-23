@@ -25,6 +25,7 @@ import { deviceRouter } from './routes/device.js';
 import { healthRouter } from './routes/health.js';
 import { metricsRouter } from './routes/metrics.js';
 import { filesRouter } from './routes/files.js';
+import { auditLogRouter } from './routes/auditLog.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { logger } from './utils/logger.js';
 
@@ -89,6 +90,9 @@ app.use('/api/orgs', apiRateLimiter, usageRouter);
 
 // Billing routes (nested under orgs)
 app.use('/api/orgs', apiRateLimiter, billingRouter);
+
+// Audit log routes (nested under orgs)
+app.use('/api/orgs', apiRateLimiter, auditLogRouter);
 
 // Webhook routes (nested under projects)
 app.use('/api/projects/:projectId/webhooks', apiRateLimiter, webhooksRouter);
