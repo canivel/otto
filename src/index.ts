@@ -24,6 +24,7 @@ import { apiKeysRouter } from './routes/apiKeys.js';
 import { deviceRouter } from './routes/device.js';
 import { healthRouter } from './routes/health.js';
 import { metricsRouter } from './routes/metrics.js';
+import { filesRouter } from './routes/files.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { logger } from './utils/logger.js';
 
@@ -91,6 +92,9 @@ app.use('/api/orgs', apiRateLimiter, billingRouter);
 
 // Webhook routes (nested under projects)
 app.use('/api/projects/:projectId/webhooks', apiRateLimiter, webhooksRouter);
+
+// File browser routes (nested under projects)
+app.use('/api/projects/:projectId/files', apiRateLimiter, filesRouter);
 
 // API keys routes
 app.use('/api/api-keys', apiRateLimiter, apiKeysRouter);
