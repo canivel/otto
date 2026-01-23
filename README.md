@@ -1,5 +1,8 @@
 # Otto
 
+[![CI](https://github.com/canivel/otto/actions/workflows/ci.yml/badge.svg)](https://github.com/canivel/otto/actions/workflows/ci.yml)
+[![Deploy](https://github.com/canivel/otto/actions/workflows/deploy.yml/badge.svg)](https://github.com/canivel/otto/actions/workflows/deploy.yml)
+
 ![Otto](otto.png)
 
 Otto is a minimal, file-based agent loop for autonomous coding. Each iteration starts fresh, reads the same on-disk state, and commits work for one story at a time.

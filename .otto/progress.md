@@ -217,3 +217,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 3b60171 feat(US-056): Add comprehensive error handling and logging
 - Key files: src/utils/logger.ts, src/utils/errors.ts, src/middleware/errorHandler.ts, src/middleware/requestLogger.ts
 - Notes: Winston logger with console (dev) and JSON (prod) formats. Custom error classes (NotFoundError, ValidationError, etc.). Global error handler never exposes internal errors. Request ID in all logs/responses.
+
+### US-057: Implement rate limiting
+- Commit: 42c2082 feat(US-057): Implement rate limiting
+- Key files: src/middleware/rateLimiter.ts, src/index.ts, src/routes/runs.ts
+- Notes: express-rate-limit + rate-limit-redis. Limits: auth 10/min, API 100/min, runs 10/min. Redis-based distributed limiting. Org-based separate limits. 429 with retry-after header.
