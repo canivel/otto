@@ -287,3 +287,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 73cbe14 feat(US-040): Implement Audit Log page
 - Key files: src/routes/auditLog.ts, src/services/auditLogService.ts, client/src/pages/AuditLogPage.tsx
 - Notes: Admin-only audit log viewer with filtering by date/user/action/resourceType. Pagination (50/page). CSV export (up to 10k records). Link from Team page for admins.
+
+### US-052: Create API documentation page
+- Commit: 51bccff feat(US-052): Create API documentation page
+- Key files: src/docs/openapi.yaml, src/routes/docs.ts, client/src/pages/DocsPage.tsx
+- Notes: Swagger UI at /api/docs. OpenAPI 3.0 spec with all endpoints, auth section, webhook events. DocsPage with tabs for explorer, code examples, webhooks, auth. Sidebar link added.
