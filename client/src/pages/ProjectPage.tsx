@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectSettings } from '@/components/ProjectSettings'
+import { PRDEditor } from '@/components/PRDEditor'
 import {
   LayoutDashboard,
   FileText,
@@ -94,19 +95,6 @@ interface RunsResponse {
     offset: number
     hasMore: boolean
   }
-}
-
-interface PRD {
-  id: string
-  version: number
-  content: string
-  createdAt: string
-  updatedAt: string
-}
-
-interface PRDResponse {
-  prd: PRD
-  versions: { version: number; createdAt: string }[]
 }
 
 // Tab type for routing
@@ -582,104 +570,6 @@ function OverviewTab({
         </CardContent>
       </Card>
     </div>
-  )
-}
-
-// PRD Tab Component
-function PRDTab({
-  projectId,
-}: {
-  projectId: string
-}) {
-  const [prd, setPrd] = useState<PRD | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    async function fetchPRD() {
-      setIsLoading(true)
-      setError(null)
-      try {
-        const data = await api.get<PRDResponse>(`/api/projects/${projectId}/prd`)
-        setPrd(data.prd)
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          // No PRD yet - that's OK
-          setPrd(null)
-        } else {
-          console.error('Failed to fetch PRD:', err)
-          setError('Failed to load PRD')
-        }
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    fetchPRD()
-  }, [projectId])
-
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-48" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Skeleton key={i} className="h-4 w-full" />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (error) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center py-12 text-center">
-          <AlertCircle className="h-12 w-12 text-destructive" />
-          <h3 className="mt-4 text-lg font-medium">Failed to Load PRD</h3>
-          <p className="mt-2 text-muted-foreground">{error}</p>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (!prd) {
-    return (
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center py-12 text-center">
-          <div className="rounded-full bg-muted p-4">
-            <FileText className="h-12 w-12 text-muted-foreground" />
-          </div>
-          <h3 className="mt-4 text-lg font-medium">No PRD Yet</h3>
-          <p className="mt-2 text-muted-foreground">
-            Upload a PRD to define the stories for this project.
-          </p>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle>Product Requirements Document</CardTitle>
-            <CardDescription>
-              Version {prd.version} · Updated {formatRelativeTime(prd.updatedAt)}
-            </CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <pre className="max-h-[600px] overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-4 text-sm">
-          {prd.content}
-        </pre>
-      </CardContent>
-    </Card>
   )
 }
 
@@ -1192,7 +1082,7 @@ export function ProjectPage() {
           </TabsContent>
 
           <TabsContent value="prd">
-            <PRDTab projectId={project.id} />
+            <PRDEditor projectId={project.id} />
           </TabsContent>
 
           <TabsContent value="stories">

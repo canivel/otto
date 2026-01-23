@@ -249,6 +249,11 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Notes: Cards with name/description/story progress, search/filter by name, sort by name or updated, pagination (12/page), empty state with CTA, New Project button.
 
 ### US-032: Implement New Project wizard
-- Commit: (pending)
+- Commit: 9e9db35 feat(US-032): Implement New Project wizard
 - Key files: client/src/pages/NewProjectPage.tsx, client/src/App.tsx
 - Notes: 4-step wizard: project details, GitHub repo connection, branch/agent config, optional PRD upload. Shows install prompt when GitHub not connected.
+
+### US-033: Implement Project detail page with tabs
+- Commit: 10a9520 feat(US-033): Implement Project detail page with tabs
+- Key files: client/src/pages/ProjectPage.tsx, client/src/App.tsx
+- Notes: Six tabs (Overview, PRD, Stories, Runs, Files, Settings), URL params for tab persistence, Start Run button, active run banner, 404 for invalid project ID.
