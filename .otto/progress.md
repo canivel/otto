@@ -297,3 +297,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 957c74c feat(US-036): Implement Runs list and detail pages (bundled)
 - Key files: skills/web-browse/, docker/agent-runner/Dockerfile
 - Notes: Puppeteer-based web browsing skill with sandboxed access. Blocks internal networks (10.x, 172.16-31.x, 192.168.x, localhost). 30s timeout. Audit logging of all URLs. fetch/screenshot commands via CLI.
+
+### US-054: Implement artifact storage with S3-compatible storage
+- Commit: eadb238 feat(US-054): Implement artifact storage with S3-compatible storage
+- Key files: src/services/storageService.ts, src/routes/artifacts.ts, src/workers/runWorker.ts
+- Notes: S3 storage with presigned URLs. Artifacts organized by org/project/run path. Upload after run completion via [OTTO_ARTIFACT] log markers. 403 for cross-org access.
