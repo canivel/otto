@@ -262,3 +262,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 1b8c91e feat(US-034): Implement PRD editor tab
 - Key files: client/src/components/PRDEditor.tsx, client/src/pages/ProjectPage.tsx
 - Notes: Monaco editor for JSON editing, view/edit toggle, JSON validation with inline errors, version history, auto-save to localStorage (5s debounce).
+
+### US-036: Implement Runs list and detail pages
+- Commit: 957c74c feat(US-036): Implement Runs list and detail pages
+- Key files: client/src/components/RunsList.tsx, client/src/pages/RunDetailPage.tsx, client/src/App.tsx
+- Notes: Timeline with status badges, status filtering, click-to-navigate to detail page, logs viewer with pagination, GitHub commit links for successful runs.
