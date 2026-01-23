@@ -1,0 +1,26 @@
+{
+  "name": "@otto-cloud/web-browse",
+  "version": "1.0.0",
+  "description": "Web browsing skill for Otto Cloud agents",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "web-browse": "./bin/web-browse.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "puppeteer": "^23.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

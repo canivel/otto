@@ -20,6 +20,8 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectSettings } from '@/components/ProjectSettings'
 import { PRDEditor } from '@/components/PRDEditor'
+import { StoriesKanban } from '@/components/StoriesKanban'
+import { RunsList, type Run as RunsListRun, type Story as RunsListStory } from '@/components/RunsList'
 import {
   LayoutDashboard,
   FileText,
@@ -36,7 +38,6 @@ import {
   XCircle,
   Users,
   Activity,
-  Rocket,
 } from 'lucide-react'
 
 // Types
@@ -119,15 +120,6 @@ function formatRelativeTime(dateString: string): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`
-  const secs = Math.floor(ms / 1000)
-  if (secs < 60) return `${secs}s`
-  const mins = Math.floor(secs / 60)
-  const remainingSecs = secs % 60
-  return `${mins}m ${remainingSecs}s`
-}
-
 function getRunStatusIcon(status: Run['status']) {
   switch (status) {
     case 'pending':
@@ -157,21 +149,6 @@ function getRunStatusBadgeVariant(status: Run['status']): 'default' | 'secondary
       return 'warning'
     case 'cancelled':
       return 'secondary'
-    default:
-      return 'outline'
-  }
-}
-
-function getStoryStatusBadgeVariant(status: Story['status']): 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' {
-  switch (status) {
-    case 'done':
-      return 'success'
-    case 'in_progress':
-      return 'default'
-    case 'open':
-      return 'warning'
-    case 'blocked':
-      return 'destructive'
     default:
       return 'outline'
   }
@@ -213,43 +190,6 @@ function OverviewSkeleton() {
           </div>
         </CardContent>
       </Card>
-    </div>
-  )
-}
-
-function StoriesSkeleton() {
-  return (
-    <div className="space-y-3">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Card key={i}>
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between">
-              <div className="space-y-1">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-4 w-64" />
-              </div>
-              <Skeleton className="h-5 w-20" />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  )
-}
-
-function RunsSkeleton() {
-  return (
-    <div className="space-y-3">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="flex items-center gap-3 rounded-lg border p-4">
-          <Skeleton className="h-8 w-8 rounded-full" />
-          <div className="flex-1 space-y-1">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-          <Skeleton className="h-5 w-16" />
-        </div>
-      ))}
     </div>
   )
 }
@@ -573,224 +513,6 @@ function OverviewTab({
   )
 }
 
-// Stories Tab Component
-function StoriesTab({
-  stories,
-  isLoading,
-}: {
-  stories: Story[]
-  isLoading: boolean
-}) {
-  const [statusFilter, setStatusFilter] = useState<Story['status'] | 'all'>('all')
-
-  const filteredStories =
-    statusFilter === 'all' ? stories : stories.filter((s) => s.status === statusFilter)
-
-  if (isLoading) {
-    return <StoriesSkeleton />
-  }
-
-  if (stories.length === 0) {
-    return (
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center py-12 text-center">
-          <div className="rounded-full bg-muted p-4">
-            <BookOpen className="h-12 w-12 text-muted-foreground" />
-          </div>
-          <h3 className="mt-4 text-lg font-medium">No Stories Yet</h3>
-          <p className="mt-2 text-muted-foreground">
-            Upload a PRD to automatically generate stories for this project.
-          </p>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  return (
-    <div className="space-y-4">
-      {/* Filter buttons */}
-      <div className="flex flex-wrap gap-2">
-        {(['all', 'open', 'in_progress', 'done', 'blocked'] as const).map((status) => (
-          <Button
-            key={status}
-            variant={statusFilter === status ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setStatusFilter(status)}
-          >
-            {status === 'all'
-              ? `All (${stories.length})`
-              : status === 'in_progress'
-                ? `In Progress (${stories.filter((s) => s.status === 'in_progress').length})`
-                : `${status.charAt(0).toUpperCase() + status.slice(1)} (${stories.filter((s) => s.status === status).length})`}
-          </Button>
-        ))}
-      </div>
-
-      {/* Stories list */}
-      <div className="space-y-3">
-        {filteredStories.map((story) => (
-          <Card key={story.id}>
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm text-muted-foreground">{story.storyId}</span>
-                    <Badge variant={getStoryStatusBadgeVariant(story.status)}>{story.status}</Badge>
-                  </div>
-                  <h3 className="mt-1 font-medium">{story.title}</h3>
-                  {story.description && (
-                    <p className="mt-1 text-sm text-muted-foreground line-clamp-2">
-                      {story.description}
-                    </p>
-                  )}
-                  {story.dependsOn && story.dependsOn.length > 0 && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Depends on: {story.dependsOn.join(', ')}
-                    </p>
-                  )}
-                </div>
-                <div className="text-right text-xs text-muted-foreground">
-                  {story.completedAt
-                    ? `Completed ${formatRelativeTime(story.completedAt)}`
-                    : `Created ${formatRelativeTime(story.createdAt)}`}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-// Runs Tab Component
-function RunsTab({
-  runs,
-  stories,
-  isLoading,
-  onStartRun,
-  isStartingRun,
-}: {
-  runs: Run[]
-  stories: Story[]
-  isLoading: boolean
-  onStartRun: () => void
-  isStartingRun: boolean
-}) {
-  const [statusFilter, setStatusFilter] = useState<Run['status'] | 'all'>('all')
-
-  const filteredRuns =
-    statusFilter === 'all' ? runs : runs.filter((r) => r.status === statusFilter)
-
-  const getStoryTitle = (storyId: string | null) => {
-    if (!storyId) return null
-    const story = stories.find((s) => s.storyId === storyId || s.id === storyId)
-    return story ? `${story.storyId}: ${story.title}` : storyId
-  }
-
-  if (isLoading) {
-    return <RunsSkeleton />
-  }
-
-  return (
-    <div className="space-y-4">
-      {/* Header with start run button */}
-      <div className="flex items-center justify-between">
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'running', 'pending', 'success', 'failed', 'cancelled'] as const).map((status) => (
-            <Button
-              key={status}
-              variant={statusFilter === status ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setStatusFilter(status)}
-            >
-              {status === 'all'
-                ? `All (${runs.length})`
-                : `${status.charAt(0).toUpperCase() + status.slice(1)} (${runs.filter((r) => r.status === status).length})`}
-            </Button>
-          ))}
-        </div>
-        <Button onClick={onStartRun} disabled={isStartingRun}>
-          {isStartingRun ? (
-            <>
-              <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              Starting...
-            </>
-          ) : (
-            <>
-              <Play className="mr-2 h-4 w-4" />
-              Start Run
-            </>
-          )}
-        </Button>
-      </div>
-
-      {/* Runs list */}
-      {runs.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center py-12 text-center">
-            <div className="rounded-full bg-muted p-4">
-              <Rocket className="h-12 w-12 text-muted-foreground" />
-            </div>
-            <h3 className="mt-4 text-lg font-medium">No Runs Yet</h3>
-            <p className="mt-2 text-muted-foreground">
-              Start a run to have an AI agent work on your stories.
-            </p>
-            <Button className="mt-4" onClick={onStartRun} disabled={isStartingRun}>
-              <Play className="mr-2 h-4 w-4" />
-              Start First Run
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {filteredRuns.map((run) => (
-            <Card key={run.id} className="hover:shadow-sm transition-shadow">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-                    {getRunStatusIcon(run.status)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant={getRunStatusBadgeVariant(run.status)}>{run.status}</Badge>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {run.id.slice(0, 8)}
-                      </span>
-                      <Badge variant="outline" className="text-xs">
-                        {run.agent}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-sm truncate">
-                      {getStoryTitle(run.storyId) || 'No story assigned'}
-                    </p>
-                    {run.errorMessage && (
-                      <p className="mt-1 text-xs text-destructive truncate">{run.errorMessage}</p>
-                    )}
-                  </div>
-                  <div className="text-right text-xs text-muted-foreground">
-                    {run.durationMs && <p>{formatDuration(run.durationMs)}</p>}
-                    <p>
-                      {run.completedAt
-                        ? formatRelativeTime(run.completedAt)
-                        : run.startedAt
-                          ? `Started ${formatRelativeTime(run.startedAt)}`
-                          : formatRelativeTime(run.createdAt)}
-                    </p>
-                    {run.commitSha && (
-                      <p className="font-mono text-xs text-green-600">{run.commitSha.slice(0, 7)}</p>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 // Files Tab Component (placeholder)
 function FilesTab() {
   return (
@@ -1086,13 +808,19 @@ export function ProjectPage() {
           </TabsContent>
 
           <TabsContent value="stories">
-            <StoriesTab stories={stories} isLoading={isLoadingStories} />
+            <StoriesKanban
+              stories={stories}
+              isLoading={isLoadingStories}
+              runningStoryId={activeRun?.storyId}
+            />
           </TabsContent>
 
           <TabsContent value="runs">
-            <RunsTab
-              runs={runs}
-              stories={stories}
+            <RunsList
+              runs={runs as RunsListRun[]}
+              stories={stories as RunsListStory[]}
+              projectId={project.id}
+              githubRepoUrl={project.githubRepoUrl}
               isLoading={isLoadingRuns}
               onStartRun={handleStartRun}
               isStartingRun={isStartingRun}

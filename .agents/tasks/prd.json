@@ -1050,7 +1050,7 @@
     {
       "id": "US-029",
       "title": "Create main app layout and navigation",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "US-028"
       ],
@@ -1066,14 +1066,14 @@
         "Example: Clicking nav item navigates to correct page",
         "Negative case: Layout renders correctly at various viewport sizes"
       ],
-      "startedAt": "2026-01-22T22:46:18.362413+00:00",
-      "completedAt": null,
-      "updatedAt": "2026-01-22T22:46:18.362422+00:00"
+      "startedAt": "2026-01-23T13:21:26.245047+00:00",
+      "completedAt": "2026-01-23T13:28:14.686444+00:00",
+      "updatedAt": "2026-01-23T13:28:14.686414+00:00"
     },
     {
       "id": "US-030",
       "title": "Implement Dashboard page",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-029"
       ],
@@ -1088,12 +1088,15 @@
         "Use skeleton loading states while data fetches",
         "Example: Dashboard shows accurate counts matching database",
         "Negative case: Empty org shows onboarding prompt"
-      ]
+      ],
+      "startedAt": "2026-01-23T13:28:17.152286+00:00",
+      "completedAt": "2026-01-23T13:37:55.182193+00:00",
+      "updatedAt": "2026-01-23T13:37:55.182180+00:00"
     },
     {
       "id": "US-031",
       "title": "Implement Projects list page",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-030",
         "US-012"
@@ -1109,12 +1112,15 @@
         "Paginate if more than 12 projects",
         "Example: Projects display with accurate story counts",
         "Negative case: No projects shows empty state with CTA"
-      ]
+      ],
+      "startedAt": "2026-01-23T13:37:57.593887+00:00",
+      "completedAt": "2026-01-23T13:47:04.072054+00:00",
+      "updatedAt": "2026-01-23T13:47:04.072037+00:00"
     },
     {
       "id": "US-032",
       "title": "Implement New Project wizard",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-031",
         "US-015"
@@ -1131,12 +1137,15 @@
         "On complete, POST to /api/projects and navigate to project",
         "Example: Completing wizard creates project and shows it",
         "Negative case: No GitHub connection shows install prompt"
-      ]
+      ],
+      "startedAt": "2026-01-23T13:47:06.389207+00:00",
+      "completedAt": "2026-01-23T13:56:13.592763+00:00",
+      "updatedAt": "2026-01-23T13:56:13.592750+00:00"
     },
     {
       "id": "US-033",
       "title": "Implement Project detail page with tabs",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-032"
       ],
@@ -1151,12 +1160,15 @@
         "Use URL params to persist active tab",
         "Example: Navigating to /projects/:id shows overview tab",
         "Negative case: Invalid project ID shows 404 page"
-      ]
+      ],
+      "startedAt": "2026-01-23T13:56:15.988097+00:00",
+      "completedAt": "2026-01-23T14:05:15.119291+00:00",
+      "updatedAt": "2026-01-23T14:05:15.119278+00:00"
     },
     {
       "id": "US-034",
       "title": "Implement PRD editor tab",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-033",
         "US-013"
@@ -1173,12 +1185,15 @@
         "Auto-save draft to localStorage",
         "Example: Saving valid PRD updates version number",
         "Negative case: Invalid JSON shows error and prevents save"
-      ]
+      ],
+      "startedAt": "2026-01-23T14:05:17.474903+00:00",
+      "completedAt": "2026-01-23T14:14:41.453197+00:00",
+      "updatedAt": "2026-01-23T14:14:41.453181+00:00"
     },
     {
       "id": "US-035",
       "title": "Implement Stories Kanban board",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-033",
         "US-014"
@@ -1194,12 +1209,15 @@
         "Highlight currently running story",
         "Example: Stories appear in correct columns based on status",
         "Negative case: Story with unmet dependencies shows warning"
-      ]
+      ],
+      "startedAt": "2026-01-23T14:14:43.839810+00:00",
+      "completedAt": "2026-01-23T14:23:55.679770+00:00",
+      "updatedAt": "2026-01-23T14:23:55.679748+00:00"
     },
     {
       "id": "US-036",
       "title": "Implement Runs list and detail pages",
-      "status": "open",
+      "status": "in_progress",
       "dependsOn": [
         "US-033",
         "US-017"
@@ -1216,7 +1234,10 @@
         "Include link to GitHub commit if successful",
         "Example: Run list shows all runs with correct statuses",
         "Negative case: Empty runs shows prompt to start first run"
-      ]
+      ],
+      "startedAt": "2026-01-23T14:23:58.085401+00:00",
+      "completedAt": null,
+      "updatedAt": "2026-01-23T14:23:58.085413+00:00"
     },
     {
       "id": "US-037",
@@ -1361,7 +1382,7 @@
     {
       "id": "US-043",
       "title": "Implement Billing page in frontend",
-      "status": "in_progress",
+      "status": "open",
       "dependsOn": [
         "US-042"
       ],
@@ -1378,7 +1399,7 @@
         "Example: Usage updates after each run completes",
         "Negative case: No payment method shows setup prompt"
       ],
-      "startedAt": "2026-01-22T23:01:52.604636+00:00",
+      "startedAt": null,
       "completedAt": null,
       "updatedAt": "2026-01-22T23:01:52.604651+00:00"
     },
@@ -1555,7 +1576,7 @@
     {
       "id": "US-051",
       "title": "Implement CLI run commands",
-      "status": "in_progress",
+      "status": "open",
       "dependsOn": [
         "US-050"
       ],
@@ -1573,7 +1594,7 @@
         "Example: `otto-cloud runs start` begins run and shows live output",
         "Negative case: Run failure shows error and non-zero exit code"
       ],
-      "startedAt": "2026-01-22T23:30:27.724852+00:00",
+      "startedAt": null,
       "completedAt": null,
       "updatedAt": "2026-01-22T23:30:27.724861+00:00"
     },
@@ -1621,7 +1642,7 @@
       ],
       "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:24:49.256112+00:00"
+      "updatedAt": "2026-01-22T23:41:44.528210+00:00"
     },
     {
       "id": "US-054",
@@ -1646,7 +1667,7 @@
       ],
       "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:00.552816+00:00"
+      "updatedAt": "2026-01-22T23:47:59.989615+00:00"
     },
     {
       "id": "US-055",
@@ -1671,12 +1692,12 @@
       ],
       "startedAt": null,
       "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:12.067128+00:00"
+      "updatedAt": "2026-01-22T23:49:28.970295+00:00"
     },
     {
       "id": "US-056",
       "title": "Add comprehensive error handling and logging",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-002"
       ],
@@ -1694,14 +1715,14 @@
         "Example: API error returns formatted JSON with request ID",
         "Negative case: Unhandled error logs stack trace but returns generic message"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:23.742611+00:00"
+      "startedAt": "2026-01-22T23:56:06.990100+00:00",
+      "completedAt": "2026-01-23T00:06:13.743651+00:00",
+      "updatedAt": "2026-01-23T00:06:13.743637+00:00"
     },
     {
       "id": "US-057",
       "title": "Implement rate limiting",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-056"
       ],
@@ -1718,12 +1739,15 @@
         "Include rate limit headers in responses",
         "Example: Exceeding limit returns 429 with retry-after header",
         "Negative case: Different orgs have separate limits"
-      ]
+      ],
+      "startedAt": "2026-01-23T00:06:16.733744+00:00",
+      "completedAt": "2026-01-23T00:23:51.282570+00:00",
+      "updatedAt": "2026-01-23T00:23:51.282549+00:00"
     },
     {
       "id": "US-058",
       "title": "Implement health checks and monitoring endpoints",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-003"
       ],
@@ -1740,14 +1764,14 @@
         "Example: /health/ready returns 200 when all dependencies up",
         "Negative case: DB down causes /health/ready to return 503"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:35.257629+00:00"
+      "startedAt": "2026-01-23T00:21:41.342057+00:00",
+      "completedAt": "2026-01-23T00:42:09.244461+00:00",
+      "updatedAt": "2026-01-23T00:42:09.244439+00:00"
     },
     {
       "id": "US-059",
       "title": "Add Docker Compose for local development",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-003"
       ],
@@ -1764,14 +1788,14 @@
         "Example: `docker-compose up` starts all dependencies",
         "Negative case: Missing Docker shows clear error message"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:46.592065+00:00"
+      "startedAt": "2026-01-23T00:21:43.690327+00:00",
+      "completedAt": "2026-01-23T00:40:57.178667+00:00",
+      "updatedAt": "2026-01-23T00:40:57.178644+00:00"
     },
     {
       "id": "US-060",
       "title": "Create CI/CD pipeline with GitHub Actions",
-      "status": "open",
+      "status": "done",
       "dependsOn": [
         "US-001"
       ],
@@ -1788,9 +1812,9 @@
         "Example: PR passes all checks before merge allowed",
         "Negative case: Lint error fails the CI pipeline"
       ],
-      "startedAt": null,
-      "completedAt": null,
-      "updatedAt": "2026-01-22T17:25:57.935953+00:00"
+      "startedAt": "2026-01-23T00:23:53.665356+00:00",
+      "completedAt": "2026-01-23T00:34:30.506000+00:00",
+      "updatedAt": "2026-01-23T00:34:30.505983+00:00"
     }
   ]
 }
