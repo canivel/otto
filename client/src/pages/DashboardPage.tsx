@@ -208,10 +208,8 @@ function EmptyOrgPrompt() {
               <Plus className="mr-2 h-4 w-4" />
               Create Project
             </Button>
-            <Button variant="outline" asChild>
-              <a href="https://docs.otto.cloud" target="_blank" rel="noopener noreferrer">
-                View Documentation
-              </a>
+            <Button variant="outline" onClick={() => navigate('/docs')}>
+              View Documentation
             </Button>
           </div>
         </CardContent>

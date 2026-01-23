@@ -94,15 +94,15 @@ const WEBHOOK_EVENTS = [
 const CODE_EXAMPLES = {
   curl: {
     title: 'cURL',
-    listProjects: `curl -X GET "https://api.otto.cloud/api/projects" \\
+    listProjects: `curl -X GET "{API_BASE_URL}/api/projects" \\
   -H "Authorization: Bearer otto_xxxxxxxxxxxxx" \\
   -H "x-org-id: org_xxxxxxxxxxxxx"`,
-    createRun: `curl -X POST "https://api.otto.cloud/api/projects/{projectId}/runs" \\
+    createRun: `curl -X POST "{API_BASE_URL}/api/projects/{projectId}/runs" \\
   -H "Authorization: Bearer otto_xxxxxxxxxxxxx" \\
   -H "x-org-id: org_xxxxxxxxxxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"storyId": "US-001", "agent": "claude"}'`,
-    createWebhook: `curl -X POST "https://api.otto.cloud/api/projects/{projectId}/webhooks" \\
+    createWebhook: `curl -X POST "{API_BASE_URL}/api/projects/{projectId}/webhooks" \\
   -H "Authorization: Bearer otto_xxxxxxxxxxxxx" \\
   -H "x-org-id: org_xxxxxxxxxxxxx" \\
   -H "Content-Type: application/json" \\
@@ -113,7 +113,7 @@ const CODE_EXAMPLES = {
   },
   javascript: {
     title: 'JavaScript',
-    listProjects: `const response = await fetch('https://api.otto.cloud/api/projects', {
+    listProjects: `const response = await fetch('{API_BASE_URL}/api/projects', {
   headers: {
     'Authorization': 'Bearer otto_xxxxxxxxxxxxx',
     'x-org-id': 'org_xxxxxxxxxxxxx'
@@ -121,7 +121,7 @@ const CODE_EXAMPLES = {
 });
 const { projects } = await response.json();`,
     createRun: `const response = await fetch(
-  'https://api.otto.cloud/api/projects/{projectId}/runs',
+  '{API_BASE_URL}/api/projects/{projectId}/runs',
   {
     method: 'POST',
     headers: {
@@ -137,7 +137,7 @@ const { projects } = await response.json();`,
 );
 const { run } = await response.json();`,
     createWebhook: `const response = await fetch(
-  'https://api.otto.cloud/api/projects/{projectId}/webhooks',
+  '{API_BASE_URL}/api/projects/{projectId}/webhooks',
   {
     method: 'POST',
     headers: {
@@ -159,7 +159,7 @@ const { webhook } = await response.json();
     listProjects: `import requests
 
 response = requests.get(
-    'https://api.otto.cloud/api/projects',
+    '{API_BASE_URL}/api/projects',
     headers={
         'Authorization': 'Bearer otto_xxxxxxxxxxxxx',
         'x-org-id': 'org_xxxxxxxxxxxxx'
@@ -169,7 +169,7 @@ projects = response.json()['projects']`,
     createRun: `import requests
 
 response = requests.post(
-    'https://api.otto.cloud/api/projects/{projectId}/runs',
+    '{API_BASE_URL}/api/projects/{projectId}/runs',
     headers={
         'Authorization': 'Bearer otto_xxxxxxxxxxxxx',
         'x-org-id': 'org_xxxxxxxxxxxxx',
@@ -184,7 +184,7 @@ run = response.json()['run']`,
     createWebhook: `import requests
 
 response = requests.post(
-    'https://api.otto.cloud/api/projects/{projectId}/webhooks',
+    '{API_BASE_URL}/api/projects/{projectId}/webhooks',
     headers={
         'Authorization': 'Bearer otto_xxxxxxxxxxxxx',
         'x-org-id': 'org_xxxxxxxxxxxxx',
@@ -457,7 +457,7 @@ const isValid = verifyWebhookSignature(req.body, signature, webhookSecret);`}
                   .
                 </p>
                 <CodeBlock
-                  code={`curl -X GET "https://api.otto.cloud/api/projects" \\
+                  code={`curl -X GET "{API_BASE_URL}/api/projects" \\
   -H "Authorization: Bearer otto_xxxxxxxxxxxxx" \\
   -H "x-org-id: org_xxxxxxxxxxxxx"`}
                   language="bash"

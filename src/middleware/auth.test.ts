@@ -95,8 +95,8 @@ describe('requireAuth middleware', () => {
       const authReq = req as AuthenticatedRequest;
       res.json({
         message: 'protected',
-        userId: authReq.auth.userId,
-        sessionId: authReq.auth.sessionId,
+        userId: authReq.authContext.userId,
+        sessionId: authReq.authContext.sessionId,
       });
     });
 
@@ -135,7 +135,7 @@ describe('requireAuth middleware', () => {
 
     app.get('/protected', requireAuth, (req, res) => {
       const authReq = req as AuthenticatedRequest;
-      capturedAuth = authReq.auth;
+      capturedAuth = authReq.authContext;
       res.json({ success: true });
     });
 
@@ -171,8 +171,8 @@ describe('requireAuth middleware', () => {
     app.get('/protected', requireAuth, (req, res) => {
       const authReq = req as AuthenticatedRequest;
       res.json({
-        userId: authReq.auth.userId,
-        sessionId: authReq.auth.sessionId,
+        userId: authReq.authContext.userId,
+        sessionId: authReq.authContext.sessionId,
       });
     });
 

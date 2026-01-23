@@ -16,9 +16,9 @@ export function OrgSwitcher() {
     <div className="relative">
       <OrganizationSwitcher
         hidePersonal
-        afterCreateOrganizationUrl="/"
-        afterSelectOrganizationUrl="/"
-        afterLeaveOrganizationUrl="/"
+        afterCreateOrganizationUrl="/dashboard"
+        afterSelectOrganizationUrl="/dashboard"
+        afterLeaveOrganizationUrl="/dashboard"
         appearance={{
           elements: {
             rootBox: 'flex items-center',
@@ -69,7 +69,8 @@ export function NoOrgPrompt() {
       <div className="mt-4">
         <OrganizationSwitcher
           hidePersonal
-          afterCreateOrganizationUrl="/"
+          afterCreateOrganizationUrl="/dashboard"
+          afterSelectOrganizationUrl="/dashboard"
           appearance={{
             elements: {
               rootBox: 'flex justify-center',

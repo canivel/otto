@@ -7,6 +7,7 @@ import { Router, Request, Response } from 'express';
 import { clerkClient, getAuth } from '@clerk/express';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/requireAuth.js';
 import { getUserByClerkId } from '../services/userService.js';
+import { logger } from '../utils/logger.js';
 import {
   syncOrgFromClerk,
   syncMembershipFromClerk,
@@ -25,13 +26,35 @@ const router = Router();
  * Creates/updates the org and the user's membership
  */
 async function syncOrgHandler(req: Request, res: Response): Promise<void> {
+  // Early debug log
+  logger.info('syncOrgHandler entered');
+
   try {
     const authReq = req as AuthenticatedRequest;
     const auth = getAuth(req);
-    const { userId: clerkUserId } = authReq.auth;
 
-    // Get the active organization from the Clerk session
-    const orgId = auth.orgId;
+    // Debug: check if auth is set
+    logger.info('syncOrgHandler auth check:', {
+      hasAuthReqAuth: !!authReq.authContext,
+      authUserId: auth.userId,
+      authOrgId: auth.orgId,
+    });
+
+    const { userId: clerkUserId } = authReq.authContext;
+
+    // Get the active organization from the Clerk session or x-org-id header
+    // x-org-id header is used when org ID isn't in the JWT (Clerk default behavior)
+    const clerkSessionOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgId = clerkSessionOrgId || (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    // Debug logging
+    logger.info('syncOrgHandler orgId:', {
+      clerkSessionOrgId,
+      headerOrgId,
+      orgId,
+    });
+
     if (!orgId) {
       res.status(400).json({
         error: 'NoOrganization',
@@ -93,6 +116,7 @@ async function syncOrgHandler(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error) {
+    logger.error('syncOrgHandler error:', { error, message: error instanceof Error ? error.message : 'unknown' });
     const message = error instanceof Error ? error.message : 'Failed to sync organization';
     res.status(500).json({
       error: 'SyncFailed',
@@ -108,7 +132,7 @@ async function syncOrgHandler(req: Request, res: Response): Promise<void> {
 async function listOrgsHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
 
     // Find the local user
     const user = await getUserByClerkId(clerkUserId);
@@ -150,7 +174,7 @@ async function listOrgsHandler(req: Request, res: Response): Promise<void> {
 async function getOrgHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {
@@ -214,6 +238,16 @@ async function getOrgHandler(req: Request, res: Response): Promise<void> {
     });
   }
 }
+
+// Debug endpoint to check what headers are being received
+router.post('/debug', (req: Request, res: Response): void => {
+  const auth = getAuth(req);
+  res.json({
+    headers: req.headers,
+    authUserId: auth.userId,
+    authOrgId: auth.orgId,
+  });
+});
 
 // Wire up routes with requireAuth middleware
 router.post('/sync', requireAuth, (req: Request, res: Response): void => {

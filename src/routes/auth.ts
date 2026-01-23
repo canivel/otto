@@ -16,7 +16,7 @@ const router = Router();
 async function syncUserHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
 
     // Fetch full user data from Clerk
     const clerkUser = await clerkClient.users.getUser(clerkUserId);

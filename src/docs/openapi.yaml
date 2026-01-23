@@ -45,9 +45,7 @@ info:
     - `X-RateLimit-Reset`: Time when limit resets (Unix timestamp)
 
 servers:
-  - url: https://api.otto.cloud
-    description: Production
-  - url: http://localhost:3000
+  - url: http://localhost:3005
     description: Local development
 
 tags:
@@ -470,8 +468,8 @@ paths:
               example:
                 device_code: "abc123def456"
                 user_code: "ABCD-EFGH"
-                verification_uri: "https://app.otto.cloud/device"
-                verification_uri_complete: "https://app.otto.cloud/device?code=ABCD-EFGH"
+                verification_uri: "http://localhost:5173/device"
+                verification_uri_complete: "http://localhost:5173/device?code=ABCD-EFGH"
                 expires_in: 300
                 interval: 5
 

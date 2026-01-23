@@ -38,23 +38,23 @@ function getKeyGenerator(prefix: string): (req: Request) => string {
  * Create a Redis client for rate limiting
  * Returns null if Redis is not available (falls back to in-memory)
  */
-function createRedisClient(): Redis | null {
+async function createRedisClient(): Promise<Redis | null> {
   if (config.isTest) {
     return null;
   }
 
   try {
     const client = new Redis(config.redisUrl, {
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: true, // Allow queuing commands during connection
-      lazyConnect: true, // Connect on first command
-      connectTimeout: 5000,
+      maxRetriesPerRequest: null, // Don't throw on request failures (required for graceful fallback)
+      enableOfflineQueue: false, // Don't queue commands when disconnected
+      lazyConnect: true,
+      connectTimeout: 3000,
       retryStrategy: (times: number) => {
-        if (times > 3) {
-          logger.warn('Rate limiter Redis connection failed after 3 retries');
+        if (times > 2) {
+          logger.warn('Rate limiter Redis connection failed, using in-memory store');
           return null; // Stop retrying
         }
-        return Math.min(times * 100, 1000); // Retry with backoff
+        return Math.min(times * 100, 500);
       },
     });
 
@@ -62,12 +62,24 @@ function createRedisClient(): Redis | null {
       logger.warn('Rate limiter Redis connection error:', { error: err.message });
     });
 
-    // Connect in background, don't block module loading
-    client.connect().catch((err: Error) => {
-      logger.warn('Rate limiter Redis initial connect failed:', { error: err.message });
-    });
+    // Try to connect with timeout
+    try {
+      await Promise.race([
+        client.connect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Connection timeout')), 3000))
+      ]);
 
-    return client;
+      // Test the connection
+      await client.ping();
+      logger.info('Rate limiter connected to Redis');
+      return client;
+    } catch (connectErr) {
+      logger.warn('Rate limiter Redis connect failed, using in-memory store:', {
+        error: connectErr instanceof Error ? connectErr.message : 'Unknown error'
+      });
+      client.disconnect();
+      return null;
+    }
   } catch (err) {
     logger.warn('Failed to create Redis client for rate limiting, using in-memory store', {
       error: err instanceof Error ? err.message : 'Unknown error',
@@ -78,14 +90,24 @@ function createRedisClient(): Redis | null {
 
 // Shared Redis client for rate limiting
 let redisClient: Redis | null = null;
+let redisInitPromise: Promise<Redis | null> | null = null;
+let redisInitialized = false;
 
 /**
- * Get or create Redis client
+ * Initialize Redis client (call once at startup)
+ */
+export async function initRateLimiterRedis(): Promise<void> {
+  if (redisInitialized || config.isTest) {
+    return;
+  }
+  redisInitialized = true;
+  redisClient = await createRedisClient();
+}
+
+/**
+ * Get Redis client (returns null if not connected)
  */
 function getRedisClient(): Redis | null {
-  if (redisClient === null && !config.isTest) {
-    redisClient = createRedisClient();
-  }
   return redisClient;
 }
 

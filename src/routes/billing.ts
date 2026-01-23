@@ -18,7 +18,7 @@ const router = Router();
 async function getBillingSummaryHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {
@@ -65,7 +65,7 @@ async function getBillingSummaryHandler(req: Request, res: Response): Promise<vo
 async function getPaymentMethodsHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {
@@ -115,7 +115,7 @@ async function getPaymentMethodsHandler(req: Request, res: Response): Promise<vo
 async function getInvoicesHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {

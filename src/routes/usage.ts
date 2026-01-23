@@ -24,7 +24,7 @@ const router = Router();
 async function getUsageHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {

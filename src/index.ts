@@ -10,6 +10,7 @@ import {
   authRateLimiter,
   apiRateLimiter,
   closeRateLimiterRedis,
+  initRateLimiterRedis,
 } from './middleware/rateLimiter.js';
 import { authRouter } from './routes/auth.js';
 import { organizationsRouter } from './routes/organizations.js';
@@ -119,7 +120,10 @@ app.use(notFoundHandler);
 // Global error handler (must be last middleware)
 app.use(errorHandler);
 
-export function startServer(): HttpServer {
+export async function startServer(): Promise<HttpServer> {
+  // Initialize Redis for rate limiting (non-blocking, falls back to in-memory if unavailable)
+  await initRateLimiterRedis();
+
   // Initialize WebSocket server attached to HTTP server
   initWebSocketServer(httpServer);
 
@@ -144,5 +148,5 @@ export { app, httpServer };
 // Handle both Unix and Windows path formats
 const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMainModule) {
-  startServer();
+  void startServer();
 }

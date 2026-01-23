@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react'
 import { Link, useLocation, Outlet } from 'react-router-dom'
-import { useOrganizationList } from '@clerk/clerk-react'
+import { useOrganization, useOrganizationList } from '@clerk/clerk-react'
 import {
   LayoutDashboard,
   FolderKanban,
@@ -64,7 +64,12 @@ function saveDarkMode(isDark: boolean) {
 export function AppLayout() {
   const location = useLocation()
   const { hasOrg, orgName, isSyncing } = useOrgContext()
-  const { userMemberships, isLoaded } = useOrganizationList()
+  const { organization, isLoaded: isOrgLoaded } = useOrganization()
+  const { userMemberships, isLoaded: isListLoaded } = useOrganizationList({
+    userMemberships: {
+      infinite: true,
+    },
+  })
 
   const [isCollapsed, setIsCollapsed] = useState(() => {
     const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
@@ -73,7 +78,18 @@ export function AppLayout() {
 
   const [isDarkMode, setIsDarkMode] = useState(loadDarkMode)
 
-  const hasOrgs = isLoaded && userMemberships?.data && userMemberships.data.length > 0
+  const isLoaded = isOrgLoaded && isListLoaded
+  // User has organizations if they have memberships OR if they have an active organization
+  const hasOrgs = (userMemberships?.data && userMemberships.data.length > 0) || !!organization
+
+  // Debug logging
+  console.log('AppLayout Debug:', {
+    isOrgLoaded,
+    isListLoaded,
+    organization: organization?.name,
+    userMemberships: userMemberships?.data?.length,
+    hasOrgs,
+  })
 
   // Apply dark mode on mount
   useEffect(() => {

@@ -18,9 +18,10 @@ export interface AuthContext {
 
 /**
  * Extended Express Request with auth context
+ * Note: We use 'authContext' instead of 'auth' to avoid conflicting with Clerk's req.auth
  */
 export interface AuthenticatedRequest extends Request {
-  auth: AuthContext;
+  authContext: AuthContext;
 }
 
 /**
@@ -45,7 +46,8 @@ export function requireAuth(
 
   // Attach auth context to request for downstream handlers
   // Includes orgId and orgRole from Clerk session if user has an active organization
-  (req as AuthenticatedRequest).auth = {
+  // Note: We use 'authContext' to avoid overwriting Clerk's req.auth which getAuth() needs
+  (req as AuthenticatedRequest).authContext = {
     userId: auth.userId,
     sessionId: auth.sessionId ?? '',
     orgId: auth.orgId ?? null,

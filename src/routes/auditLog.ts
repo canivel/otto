@@ -40,7 +40,7 @@ function isAdminOrOwner(role: string): boolean {
 async function getAuditLogsHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {
@@ -175,7 +175,7 @@ async function getAuditLogsHandler(req: Request, res: Response): Promise<void> {
 async function exportAuditLogsHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {
@@ -292,7 +292,7 @@ async function exportAuditLogsHandler(req: Request, res: Response): Promise<void
 async function getFiltersHandler(req: Request, res: Response): Promise<void> {
   try {
     const authReq = req as AuthenticatedRequest;
-    const { userId: clerkUserId } = authReq.auth;
+    const { userId: clerkUserId } = authReq.authContext;
     const { orgId } = req.params;
 
     if (!orgId) {

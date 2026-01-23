@@ -23,6 +23,9 @@ export function OrgProvider({ children }: OrgProviderProps) {
   // Track organization ID for dependency array
   const clerkOrgId = organization?.id
 
+  // Debug: log Clerk organization state
+  console.log('OrgProvider state:', { isOrgLoaded, isSignedIn, clerkOrgId, organizationName: organization?.name })
+
   const syncOrg = useCallback(async () => {
     if (!isSignedIn || !clerkOrgId) {
       setOrgId(null)
@@ -34,17 +37,25 @@ export function OrgProvider({ children }: OrgProviderProps) {
     setSyncError(null)
 
     try {
+      // Get token for authentication
       const token = await getToken()
+
+      // Debug: log what we're sending
+      console.log('OrgContext syncOrg:', { clerkOrgId, hasToken: !!token })
+
       const response = await fetch('/api/orgs/sync', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
+          // Pass org ID as header - backend supports this in orgContext middleware
+          'x-org-id': clerkOrgId,
         },
       })
 
       if (!response.ok) {
         const data = await response.json()
+        console.error('Org sync failed:', { status: response.status, data })
         throw new Error(data.message || 'Failed to sync organization')
       }
 
