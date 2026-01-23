@@ -257,3 +257,8 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 10a9520 feat(US-033): Implement Project detail page with tabs
 - Key files: client/src/pages/ProjectPage.tsx, client/src/App.tsx
 - Notes: Six tabs (Overview, PRD, Stories, Runs, Files, Settings), URL params for tab persistence, Start Run button, active run banner, 404 for invalid project ID.
+
+### US-034: Implement PRD editor tab
+- Commit: 1b8c91e feat(US-034): Implement PRD editor tab
+- Key files: client/src/components/PRDEditor.tsx, client/src/pages/ProjectPage.tsx
+- Notes: Monaco editor for JSON editing, view/edit toggle, JSON validation with inline errors, version history, auto-save to localStorage (5s debounce).
