@@ -1,10 +1,12 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { SignedIn, SignedOut, useAuth, useUser } from '@clerk/clerk-react'
 import { useEffect } from 'react'
+import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ProjectsPage } from './pages/ProjectsPage'
+import { NewProjectPage } from './pages/NewProjectPage'
 import { TeamPage } from './pages/TeamPage'
 import { BillingPage } from './pages/BillingPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -86,6 +88,9 @@ function AppContent() {
         <ApiClientConfig />
       </SignedIn>
       <Routes>
+        {/* Landing page (public, handles its own auth redirect) */}
+        <Route path="/" element={<LandingPage />} />
+
         {/* Public routes with PublicLayout */}
         <Route element={<PublicLayout />}>
           <Route path="/login/*" element={<LoginPage />} />
@@ -100,8 +105,8 @@ function AppContent() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/projects/new" element={<NewProjectPage />} />
           <Route path="/projects/*" element={<ProjectsPage />} />
           <Route path="/team/*" element={<TeamPage />} />
           <Route path="/billing" element={<BillingPage />} />

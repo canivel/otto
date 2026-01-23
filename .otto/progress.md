@@ -242,3 +242,13 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 2604dab feat(US-030): Implement Dashboard page
 - Key files: client/src/pages/DashboardPage.tsx
 - Notes: Stats cards (projects, runs, stories), story progress bar, recent runs with status, activity feed, quick actions, skeleton loading, empty org onboarding prompt.
+
+### US-031: Implement Projects list page
+- Commit: cc8c87d feat(US-031): Implement Projects list page
+- Key files: client/src/pages/ProjectsPage.tsx
+- Notes: Cards with name/description/story progress, search/filter by name, sort by name or updated, pagination (12/page), empty state with CTA, New Project button.
+
+### US-032: Implement New Project wizard
+- Commit: (pending)
+- Key files: client/src/pages/NewProjectPage.tsx, client/src/App.tsx
+- Notes: 4-step wizard: project details, GitHub repo connection, branch/agent config, optional PRD upload. Shows install prompt when GitHub not connected.
