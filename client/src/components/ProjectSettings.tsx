@@ -872,13 +872,16 @@ function WebhooksTab({
 function DangerZoneTab({
   project,
   onDelete,
+  onStatusChange,
 }: {
   project: Project
   onDelete: () => Promise<void>
+  onStatusChange: (status: 'active' | 'paused' | 'archived') => Promise<void>
 }) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [confirmName, setConfirmName] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isChangingStatus, setIsChangingStatus] = useState(false)
 
   const canDelete = confirmName === project.name
 
@@ -892,6 +895,15 @@ function DangerZoneTab({
     }
   }
 
+  const handleStatusChange = async (newStatus: 'active' | 'paused' | 'archived') => {
+    setIsChangingStatus(true)
+    try {
+      await onStatusChange(newStatus)
+    } finally {
+      setIsChangingStatus(false)
+    }
+  }
+
   return (
     <>
       <Card className="border-destructive">
@@ -901,10 +913,71 @@ function DangerZoneTab({
             Danger Zone
           </CardTitle>
           <CardDescription>
-            Irreversible actions that can affect your project
+            Actions that can affect your project availability
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {/* Pause/Resume Project */}
+          <div className="flex items-center justify-between rounded-lg border p-4">
+            <div>
+              <h4 className="font-medium">
+                {project.status === 'paused' ? 'Resume Project' : 'Pause Project'}
+              </h4>
+              <p className="text-sm text-muted-foreground">
+                {project.status === 'paused'
+                  ? 'Resume this project to allow new runs'
+                  : 'Pause this project to prevent new runs from starting'}
+              </p>
+            </div>
+            <Button
+              variant={project.status === 'paused' ? 'default' : 'outline'}
+              onClick={() => handleStatusChange(project.status === 'paused' ? 'active' : 'paused')}
+              disabled={isChangingStatus || project.status === 'archived'}
+            >
+              {isChangingStatus ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              ) : project.status === 'paused' ? (
+                <>
+                  <Play className="h-4 w-4 mr-2" />
+                  Resume
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="h-4 w-4 mr-2" />
+                  Pause
+                </>
+              )}
+            </Button>
+          </div>
+
+          {/* Archive/Unarchive Project */}
+          <div className="flex items-center justify-between rounded-lg border border-yellow-500/50 p-4">
+            <div>
+              <h4 className="font-medium">
+                {project.status === 'archived' ? 'Unarchive Project' : 'Archive Project'}
+              </h4>
+              <p className="text-sm text-muted-foreground">
+                {project.status === 'archived'
+                  ? 'Restore this project to active status'
+                  : 'Archive this project. It will be hidden from the main list but not deleted'}
+              </p>
+            </div>
+            <Button
+              variant={project.status === 'archived' ? 'default' : 'secondary'}
+              onClick={() => handleStatusChange(project.status === 'archived' ? 'active' : 'archived')}
+              disabled={isChangingStatus}
+            >
+              {isChangingStatus ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              ) : project.status === 'archived' ? (
+                'Unarchive'
+              ) : (
+                'Archive'
+              )}
+            </Button>
+          </div>
+
+          {/* Delete Project */}
           <div className="flex items-center justify-between rounded-lg border border-destructive/50 p-4">
             <div>
               <h4 className="font-medium">Delete Project</h4>
@@ -916,7 +989,7 @@ function DangerZoneTab({
               variant="destructive"
               onClick={() => setIsDeleteDialogOpen(true)}
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4 mr-2" />
               Delete Project
             </Button>
           </div>
@@ -1029,6 +1102,19 @@ export function ProjectSettings({ projectId }: ProjectSettingsProps) {
     }
   }
 
+  const handleStatusChange = async (status: 'active' | 'paused' | 'archived') => {
+    try {
+      const result = await api.patch<{ project: Project }>(
+        `/api/projects/${projectId}`,
+        { status }
+      )
+      setProject(result.project)
+    } catch (err) {
+      console.error('Failed to change project status:', err)
+      throw err
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -1080,7 +1166,11 @@ export function ProjectSettings({ projectId }: ProjectSettingsProps) {
         </TabsContent>
 
         <TabsContent value="danger">
-          <DangerZoneTab project={project} onDelete={handleDeleteProject} />
+          <DangerZoneTab
+            project={project}
+            onDelete={handleDeleteProject}
+            onStatusChange={handleStatusChange}
+          />
         </TabsContent>
       </Tabs>
     </div>

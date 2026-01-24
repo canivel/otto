@@ -363,10 +363,42 @@ export async function deleteProject(
     .where(eq(projects.id, id));
 
   // Log audit event
-  await logAuditEvent(context, 'project.delete', id, {
+  await logAuditEvent(context, 'project.archive', id, {
     name: existing.name,
     slug: existing.slug,
   });
+
+  return true;
+}
+
+/**
+ * Permanently delete a project and all associated data
+ *
+ * @param id - Project ID
+ * @param context - Audit context for logging
+ * @returns True if deleted, false if not found
+ */
+export async function hardDeleteProject(
+  id: string,
+  context: AuditContext
+): Promise<boolean> {
+  const db = getDb();
+
+  // Verify project exists in the org
+  const existing = await getProjectByIdInOrg(id, context.orgId);
+  if (!existing) {
+    return false;
+  }
+
+  // Log audit event before deletion (so we have the data)
+  await logAuditEvent(context, 'project.hard_delete', id, {
+    name: existing.name,
+    slug: existing.slug,
+  });
+
+  // Hard delete - this will cascade delete related records if configured
+  // or we need to delete them manually
+  await db.delete(projects).where(eq(projects.id, id));
 
   return true;
 }

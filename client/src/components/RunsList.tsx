@@ -18,7 +18,11 @@ import {
   ExternalLink,
   Rocket,
   Github,
+  FileText,
+  BookOpen,
+  StopCircle,
 } from 'lucide-react'
+import { api } from '@/lib/api'
 
 // Types
 export interface Run {
@@ -55,6 +59,9 @@ interface RunsListProps {
   onStartRun?: () => void
   isStartingRun?: boolean
   showStartButton?: boolean
+  hasPrd?: boolean | null
+  isCheckingPrd?: boolean
+  onRunCancelled?: (runId: string) => void
 }
 
 // Helper functions
@@ -144,27 +151,69 @@ function RunsListSkeleton() {
 function EmptyRunsState({
   onStartRun,
   isStartingRun,
+  hasPrd,
+  isCheckingPrd,
+  stories,
 }: {
   onStartRun?: () => void
   isStartingRun?: boolean
+  hasPrd?: boolean | null
+  isCheckingPrd?: boolean
+  stories?: Story[]
 }) {
+  const openStories = stories?.filter((s) => s.status === 'open') || []
+
+  // Determine message based on state
+  let title = 'No Runs Yet'
+  let message = 'Start a run to have an AI agent work on your stories. The agent will pick up the next available story and begin working.'
+
+  if (hasPrd === false) {
+    title = 'PRD Required'
+    message = 'Create a Product Requirements Document (PRD) first. The PRD defines what you want to build, and stories will be generated from it.'
+  } else if (stories && stories.length === 0) {
+    title = 'Stories Required'
+    message = 'Generate user stories from your PRD first. Stories define the tasks that the AI agent will work on.'
+  } else if (stories && openStories.length === 0) {
+    title = 'No Open Stories'
+    message = 'All stories are either in progress or completed. Create new stories or mark existing ones as open to start a new run.'
+  }
+
   return (
     <Card className="border-dashed">
       <CardContent className="flex flex-col items-center py-12 text-center">
         <div className="rounded-full bg-muted p-4">
           <Rocket className="h-12 w-12 text-muted-foreground" />
         </div>
-        <h3 className="mt-4 text-lg font-medium">No Runs Yet</h3>
+        <h3 className="mt-4 text-lg font-medium">{title}</h3>
         <p className="mt-2 max-w-sm text-muted-foreground">
-          Start a run to have an AI agent work on your stories. The agent will pick
-          up the next available story and begin working.
+          {message}
         </p>
         {onStartRun && (
-          <Button className="mt-4" onClick={onStartRun} disabled={isStartingRun}>
+          <Button className="mt-4" onClick={onStartRun} disabled={isStartingRun || isCheckingPrd}>
             {isStartingRun ? (
               <>
                 <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 Starting...
+              </>
+            ) : isCheckingPrd ? (
+              <>
+                <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                Loading...
+              </>
+            ) : hasPrd === false ? (
+              <>
+                <FileText className="mr-2 h-4 w-4" />
+                Create PRD
+              </>
+            ) : stories && stories.length === 0 ? (
+              <>
+                <BookOpen className="mr-2 h-4 w-4" />
+                Create Stories
+              </>
+            ) : openStories.length === 0 ? (
+              <>
+                <AlertCircle className="mr-2 h-4 w-4" />
+                No Open Stories
               </>
             ) : (
               <>
@@ -185,11 +234,15 @@ function RunTimelineItem({
   storyTitle,
   projectId,
   githubRepoUrl,
+  onCancel,
+  isCancelling,
 }: {
   run: Run
   storyTitle: string | null
   projectId: string
   githubRepoUrl?: string | null
+  onCancel?: (runId: string) => void
+  isCancelling?: boolean
 }) {
   const commitUrl =
     githubRepoUrl && run.commitSha
@@ -256,8 +309,31 @@ function RunTimelineItem({
               </div>
             </div>
 
-            {/* Right side - commit link and external link indicator */}
+            {/* Right side - cancel button, commit link and external link indicator */}
             <div className="flex flex-col items-end gap-2 text-right">
+              {/* Cancel button for pending/running runs */}
+              {(run.status === 'pending' || run.status === 'running') && onCancel && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onCancel(run.id)
+                  }}
+                  disabled={isCancelling}
+                >
+                  {isCancelling ? (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  ) : (
+                    <>
+                      <StopCircle className="h-4 w-4 mr-1" />
+                      Cancel
+                    </>
+                  )}
+                </Button>
+              )}
               {commitUrl && (
                 <a
                   href={commitUrl}
@@ -290,8 +366,26 @@ export function RunsList({
   onStartRun,
   isStartingRun = false,
   showStartButton = true,
+  hasPrd,
+  isCheckingPrd = false,
+  onRunCancelled,
 }: RunsListProps) {
+  const openStories = stories.filter((s) => s.status === 'open')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [cancellingRunId, setCancellingRunId] = useState<string | null>(null)
+
+  // Handle cancel run
+  const handleCancelRun = async (runId: string) => {
+    setCancellingRunId(runId)
+    try {
+      await api.post(`/api/projects/${projectId}/runs/${runId}/cancel`)
+      onRunCancelled?.(runId)
+    } catch (err) {
+      console.error('Failed to cancel run:', err)
+    } finally {
+      setCancellingRunId(null)
+    }
+  }
 
   // Filter runs by status
   const filteredRuns =
@@ -340,11 +434,31 @@ export function RunsList({
         </div>
 
         {showStartButton && onStartRun && (
-          <Button onClick={onStartRun} disabled={isStartingRun}>
+          <Button onClick={onStartRun} disabled={isStartingRun || isCheckingPrd}>
             {isStartingRun ? (
               <>
                 <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 Starting...
+              </>
+            ) : isCheckingPrd ? (
+              <>
+                <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                Loading...
+              </>
+            ) : hasPrd === false ? (
+              <>
+                <FileText className="mr-2 h-4 w-4" />
+                Create PRD
+              </>
+            ) : stories.length === 0 ? (
+              <>
+                <BookOpen className="mr-2 h-4 w-4" />
+                Create Stories
+              </>
+            ) : openStories.length === 0 ? (
+              <>
+                <AlertCircle className="mr-2 h-4 w-4" />
+                No Open Stories
               </>
             ) : (
               <>
@@ -358,7 +472,13 @@ export function RunsList({
 
       {/* Empty state */}
       {runs.length === 0 ? (
-        <EmptyRunsState onStartRun={onStartRun} isStartingRun={isStartingRun} />
+        <EmptyRunsState
+          onStartRun={onStartRun}
+          isStartingRun={isStartingRun}
+          hasPrd={hasPrd}
+          isCheckingPrd={isCheckingPrd}
+          stories={stories}
+        />
       ) : filteredRuns.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="py-8 text-center">
@@ -382,6 +502,8 @@ export function RunsList({
               key={run.id}
               run={run}
               storyTitle={getStoryTitle(run.storyId)}
+              onCancel={handleCancelRun}
+              isCancelling={cancellingRunId === run.id}
               projectId={projectId}
               githubRepoUrl={githubRepoUrl}
             />

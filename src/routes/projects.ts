@@ -10,11 +10,30 @@ import {
   getProjectByIdInOrg,
   createProject,
   updateProject,
-  deleteProject,
+  hardDeleteProject,
   type CreateProjectData,
   type UpdateProjectData,
   type AuditContext,
 } from '../services/projectService.js';
+import {
+  generatePrd,
+  isLlmConfigured,
+  isLlmConfiguredSync,
+  type GeneratePrdOptions,
+} from '../services/llmService.js';
+import {
+  startGeneration,
+  addLog,
+  completeGeneration,
+  failGeneration,
+  getLogsSince,
+} from '../services/prdGenerationLogService.js';
+import {
+  createOrUpdatePrd,
+  type PrdContent,
+  type AuditContext as PrdAuditContext,
+} from '../services/prdService.js';
+import logger from '../utils/logger.js';
 
 const router = Router();
 
@@ -42,6 +61,89 @@ function buildAuditContext(req: OrgContextRequest): AuditContext {
     context.ipAddress = ipAddress;
   }
   return context;
+}
+
+/**
+ * Auto-generate PRD for a newly created project
+ * This runs asynchronously and doesn't block project creation
+ */
+async function autoGeneratePrd(
+  projectId: string,
+  projectName: string,
+  description: string | undefined,
+  githubRepoUrl: string | undefined,
+  auditContext: PrdAuditContext
+): Promise<void> {
+  // Start tracking the generation
+  startGeneration(projectId);
+
+  const llmAvailable = await isLlmConfigured();
+  if (!llmAvailable) {
+    logger.warn('Skipping auto PRD generation - Claude CLI not available', {
+      projectId,
+      projectName,
+    });
+    failGeneration(projectId, 'Claude CLI not available');
+    return;
+  }
+
+  try {
+    logger.info('Starting auto PRD generation', { projectId, projectName });
+
+    const prdOptions: GeneratePrdOptions = {
+      projectName,
+      projectId,
+      // Logging callback that stores logs for the frontend
+      onLog: (message, type) => {
+        addLog(projectId, message, type);
+      },
+    };
+    if (description) prdOptions.userDescription = description;
+    if (githubRepoUrl) prdOptions.repoUrl = githubRepoUrl;
+
+    // Generate PRD using Claude
+    const generatedPrd = await generatePrd(prdOptions);
+
+    // Save PRD to database
+    addLog(projectId, 'Saving PRD to database...', 'progress');
+    const prdContent: PrdContent = {
+      version: generatedPrd.version,
+      project: generatedPrd.project,
+      overview: generatedPrd.overview,
+      goals: generatedPrd.goals,
+      nonGoals: generatedPrd.nonGoals,
+      successMetrics: generatedPrd.successMetrics,
+      openQuestions: generatedPrd.openQuestions,
+      stack: generatedPrd.stack,
+      rules: generatedPrd.rules,
+      qualityGates: generatedPrd.qualityGates,
+      stories: generatedPrd.stories,
+    };
+    // Add optional fields only if present
+    if (generatedPrd.routes) prdContent.routes = generatedPrd.routes;
+    if (generatedPrd.uiNotes) prdContent.uiNotes = generatedPrd.uiNotes;
+    if (generatedPrd.dataModel) prdContent.dataModel = generatedPrd.dataModel;
+
+    await createOrUpdatePrd(projectId, prdContent, auditContext);
+
+    // Mark generation as complete
+    completeGeneration(projectId, generatedPrd.stories.length);
+
+    logger.info('Auto PRD generation completed', {
+      projectId,
+      projectName,
+      storiesCount: generatedPrd.stories.length,
+    });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    failGeneration(projectId, errorMessage);
+    logger.error('Auto PRD generation failed', {
+      projectId,
+      projectName,
+      error: errorMessage,
+    });
+    // Don't throw - this is a background operation
+  }
 }
 
 /**
@@ -145,6 +247,22 @@ async function createProjectHandler(req: Request, res: Response): Promise<void> 
     const context = buildAuditContext(orgReq);
     const project = await createProject(projectData, context);
 
+    // Trigger auto PRD generation in the background (fire and forget)
+    // This doesn't block the project creation response
+    const prdAuditContext: PrdAuditContext = {
+      userId: context.userId,
+      orgId: context.orgId,
+    };
+    if (context.ipAddress) prdAuditContext.ipAddress = context.ipAddress;
+
+    void autoGeneratePrd(
+      project.id,
+      project.name,
+      project.description ?? undefined,
+      project.githubRepoUrl ?? undefined,
+      prdAuditContext
+    );
+
     res.status(201).json({
       project: {
         id: project.id,
@@ -157,6 +275,7 @@ async function createProjectHandler(req: Request, res: Response): Promise<void> 
         status: project.status,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
+        prdGenerating: isLlmConfiguredSync(), // Let the client know PRD is being generated
       },
     });
   } catch (error) {
@@ -351,7 +470,7 @@ async function deleteProjectHandler(req: Request, res: Response): Promise<void> 
     }
 
     const context = buildAuditContext(orgReq);
-    const deleted = await deleteProject(id, context);
+    const deleted = await hardDeleteProject(id, context);
 
     if (!deleted) {
       res.status(404).json({
@@ -393,6 +512,144 @@ router.patch('/:id', requireOrgContext, (req: Request, res: Response): void => {
 
 router.delete('/:id', requireOrgContext, (req: Request, res: Response): void => {
   void deleteProjectHandler(req, res);
+});
+
+/**
+ * GET /api/projects/:id/generation-logs
+ * Get PRD generation logs for a project
+ * Query params: since (ISO timestamp, optional)
+ */
+async function getGenerationLogsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { org } = orgReq;
+    const { id } = req.params;
+
+    if (!id) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    // Verify project exists and belongs to org
+    const project = await getProjectByIdInOrg(id, org.id);
+    if (!project) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Project not found',
+      });
+      return;
+    }
+
+    // Get logs since timestamp if provided
+    const sinceParam = req.query['since'] as string | undefined;
+    const since = sinceParam ? new Date(sinceParam) : undefined;
+
+    const result = getLogsSince(id, since);
+
+    if (!result) {
+      // No generation in progress or recorded
+      res.status(200).json({
+        status: 'none',
+        logs: [],
+      });
+      return;
+    }
+
+    res.status(200).json({
+      status: result.status,
+      logs: result.logs.map((log) => ({
+        timestamp: log.timestamp.toISOString(),
+        message: log.message,
+        type: log.type,
+      })),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to get generation logs';
+    res.status(500).json({
+      error: 'GetLogsFailed',
+      message,
+    });
+  }
+}
+
+router.get('/:id/generation-logs', requireOrgContext, (req: Request, res: Response): void => {
+  void getGenerationLogsHandler(req, res);
+});
+
+/**
+ * POST /api/projects/:id/generate-prd
+ * Trigger PRD generation for an existing project
+ */
+async function generatePrdHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { org } = orgReq;
+    const { id } = req.params;
+
+    if (!id) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    // Verify project exists and belongs to org
+    const project = await getProjectByIdInOrg(id, org.id);
+    if (!project) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Project not found',
+      });
+      return;
+    }
+
+    // Check if LLM is configured
+    const llmAvailable = await isLlmConfigured();
+    if (!llmAvailable) {
+      res.status(503).json({
+        error: 'ServiceUnavailable',
+        message: 'Claude CLI is not available. Please install @anthropic-ai/claude-code and authenticate.',
+      });
+      return;
+    }
+
+    // Build audit context for PRD creation
+    const context = buildAuditContext(orgReq);
+    const prdAuditContext: PrdAuditContext = {
+      userId: context.userId,
+      orgId: context.orgId,
+    };
+    if (context.ipAddress) prdAuditContext.ipAddress = context.ipAddress;
+
+    // Trigger PRD generation in the background
+    void autoGeneratePrd(
+      project.id,
+      project.name,
+      project.description ?? undefined,
+      project.githubRepoUrl ?? undefined,
+      prdAuditContext
+    );
+
+    // Return immediately - client will poll for status
+    res.status(202).json({
+      message: 'PRD generation started',
+      projectId: project.id,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to start PRD generation';
+    res.status(500).json({
+      error: 'GenerationFailed',
+      message,
+    });
+  }
+}
+
+router.post('/:id/generate-prd', requireOrgContext, (req: Request, res: Response): void => {
+  void generatePrdHandler(req, res);
 });
 
 export { router as projectsRouter };

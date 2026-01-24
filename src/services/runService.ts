@@ -359,3 +359,62 @@ export async function createRun(
 
   return run;
 }
+
+/**
+ * Cancel a run that is in pending or running state
+ *
+ * @param runId - Run ID to cancel
+ * @param context - Audit context for logging
+ * @returns Updated run or null if not found
+ * @throws Error if run cannot be cancelled (already completed)
+ */
+export async function cancelRun(
+  runId: string,
+  context: AuditContext
+): Promise<Run | null> {
+  const db = getDb();
+
+  // Get the current run
+  const result = await db
+    .select()
+    .from(runs)
+    .where(eq(runs.id, runId))
+    .limit(1);
+
+  const run = result[0];
+  if (!run) {
+    return null;
+  }
+
+  // Check if run can be cancelled
+  if (run.status === 'success' || run.status === 'failed' || run.status === 'cancelled') {
+    const error = new Error(`Cannot cancel run with status '${run.status}'`);
+    (error as Error & { code: string }).code = 'RUN_NOT_CANCELLABLE';
+    throw error;
+  }
+
+  // Update run status to cancelled
+  const updated = await db
+    .update(runs)
+    .set({
+      status: 'cancelled',
+      completedAt: new Date(),
+      errorMessage: 'Run was cancelled by user',
+    })
+    .where(eq(runs.id, runId))
+    .returning();
+
+  const cancelledRun = updated[0];
+  if (!cancelledRun) {
+    throw new Error('Failed to cancel run');
+  }
+
+  // Log audit event
+  await logAuditEvent(context, 'run.cancel', runId, {
+    projectId: run.projectId,
+    storyId: run.storyId,
+    previousStatus: run.status,
+  });
+
+  return cancelledRun;
+}

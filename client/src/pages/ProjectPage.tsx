@@ -541,6 +541,11 @@ export function ProjectPage() {
 
   const [isStartingRun, setIsStartingRun] = useState(false)
 
+  // PRD state
+  const [hasPrd, setHasPrd] = useState<boolean | null>(null)
+  const [isCheckingPrd, setIsCheckingPrd] = useState(true)
+  const [isGeneratingPrd, setIsGeneratingPrd] = useState(false)
+
   // Find active run
   const activeRun = runs.find((r) => r.status === 'running' || r.status === 'pending')
 
@@ -601,12 +606,70 @@ export function ProjectPage() {
     }
   }, [projectId])
 
-  // Start a new run
+  // Check if PRD exists
+  const checkPrd = useCallback(async () => {
+    if (!projectId || !project) return
+
+    setIsCheckingPrd(true)
+    try {
+      await api.get(`/api/projects/${projectId}/prd`)
+      setHasPrd(true)
+      setIsGeneratingPrd(false)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setHasPrd(false)
+        // Check if project was created recently (within last 2 minutes)
+        // If so, PRD generation is likely in progress
+        const createdAt = new Date(project.createdAt)
+        const now = new Date()
+        const ageMs = now.getTime() - createdAt.getTime()
+        const twoMinutes = 2 * 60 * 1000
+        if (ageMs < twoMinutes) {
+          setIsGeneratingPrd(true)
+        }
+      } else {
+        console.error('Failed to check PRD:', err)
+        setHasPrd(false)
+      }
+    } finally {
+      setIsCheckingPrd(false)
+    }
+  }, [projectId, project])
+
+  // Start a new run - checks for PRD and stories first
   const handleStartRun = async () => {
     if (!projectId) return
 
+    // Check if PRD exists
+    if (hasPrd === false) {
+      // Redirect to PRD tab to create a PRD first
+      setSearchParams({ tab: 'prd' })
+      return
+    }
+
     setIsStartingRun(true)
     try {
+      // Refresh stories first to get the latest state
+      const storiesData = await api.get<StoriesResponse>(`/api/projects/${projectId}/stories`)
+      const currentStories = storiesData.stories
+      setStories(currentStories)
+
+      // Check if there are open stories
+      const openStories = currentStories.filter((s) => s.status === 'open')
+      if (openStories.length === 0) {
+        if (currentStories.length === 0) {
+          // No stories at all - redirect to stories tab to generate from PRD
+          setSearchParams({ tab: 'stories' })
+        } else {
+          // All stories are in progress or done - show message
+          console.log('No open stories available - all stories are completed or in progress')
+          // Stay on current tab but show feedback
+          alert('No open stories available. All stories are either completed or in progress.')
+        }
+        return
+      }
+
+      // Now start the run
       await api.post(`/api/projects/${projectId}/runs`)
       // Refresh runs after starting
       await fetchRuns()
@@ -614,7 +677,11 @@ export function ProjectPage() {
       setSearchParams({ tab: 'runs' })
     } catch (err) {
       console.error('Failed to start run:', err)
-      // Could show a toast notification here
+      if (err instanceof ApiError) {
+        alert(`Failed to start run: ${err.message}`)
+      } else {
+        alert('Failed to start run. Please try again.')
+      }
     } finally {
       setIsStartingRun(false)
     }
@@ -629,8 +696,12 @@ export function ProjectPage() {
     if (project) {
       fetchStories()
       fetchRuns()
+      checkPrd()
     }
-  }, [project, fetchStories, fetchRuns])
+    // Note: We intentionally exclude fetchStories, fetchRuns, checkPrd from dependencies
+    // to prevent infinite re-fetching loops. These only need to run when project changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id])
 
   // Show org selection prompt if no org
   if (!hasOrg) {
@@ -728,11 +799,36 @@ export function ProjectPage() {
         </div>
 
         <div className="flex gap-2">
-          <Button onClick={handleStartRun} disabled={isStartingRun}>
+          <Button onClick={handleStartRun} disabled={isStartingRun || isCheckingPrd || isGeneratingPrd}>
             {isStartingRun ? (
               <>
                 <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 Starting...
+              </>
+            ) : isCheckingPrd ? (
+              <>
+                <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                Loading...
+              </>
+            ) : isGeneratingPrd ? (
+              <>
+                <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                Generating PRD...
+              </>
+            ) : hasPrd === false ? (
+              <>
+                <FileText className="mr-2 h-4 w-4" />
+                Create PRD
+              </>
+            ) : stories.length === 0 ? (
+              <>
+                <BookOpen className="mr-2 h-4 w-4" />
+                Create Stories
+              </>
+            ) : stories.filter((s) => s.status === 'open').length === 0 ? (
+              <>
+                <AlertCircle className="mr-2 h-4 w-4" />
+                No Open Stories
               </>
             ) : (
               <>
@@ -789,7 +885,20 @@ export function ProjectPage() {
           </TabsContent>
 
           <TabsContent value="prd">
-            <PRDEditor projectId={project.id} />
+            <PRDEditor
+              projectId={project.id}
+              isGeneratingPrd={isGeneratingPrd}
+              onPrdGenerated={() => {
+                setHasPrd(true)
+                setIsGeneratingPrd(false)
+                // Refresh stories after PRD is generated
+                fetchStories()
+              }}
+              onNavigateToStories={() => {
+                setSearchParams({ tab: 'stories' })
+              }}
+              onStartRun={handleStartRun}
+            />
           </TabsContent>
 
           <TabsContent value="stories">
@@ -809,6 +918,12 @@ export function ProjectPage() {
               isLoading={isLoadingRuns}
               onStartRun={handleStartRun}
               isStartingRun={isStartingRun}
+              hasPrd={hasPrd}
+              isCheckingPrd={isCheckingPrd}
+              onRunCancelled={() => {
+                // Refresh runs list after cancellation
+                fetchRuns()
+              }}
             />
           </TabsContent>
 

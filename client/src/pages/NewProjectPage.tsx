@@ -330,11 +330,21 @@ function ConnectRepoStep({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          Select a repository to connect to your project
+          {selectedRepo
+            ? 'Click a different repository to change selection, or clear to deselect'
+            : 'Select a repository to connect to your project'
+          }
         </p>
-        <Button variant="outline" size="sm" onClick={onRefresh}>
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          {selectedRepo && (
+            <Button variant="ghost" size="sm" onClick={() => onSelectRepo(null)}>
+              Clear selection
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={onRefresh}>
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {repos.length === 0 ? (
@@ -388,18 +398,58 @@ function ConnectRepoStep({
         </div>
       )}
 
-      <div className="flex items-center gap-2 pt-4 border-t">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onSelectRepo(null)}
-          disabled={!selectedRepo}
-        >
-          Skip (no repository)
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          You can connect a repository later
-        </p>
+      {selectedRepo ? (
+        <div className="flex items-center justify-between pt-4 border-t bg-primary/5 -mx-4 px-4 py-3 rounded-b-lg">
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 text-primary" />
+            <span className="text-sm font-medium">Selected: {selectedRepo.fullName}</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onSelectRepo(null)}
+          >
+            Change
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 pt-4 border-t">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onSelectRepo(null)}
+            disabled
+          >
+            Skip (no repository)
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            You can connect a repository later
+          </p>
+        </div>
+      )}
+
+      {/* Button to add more repositories via GitHub App configuration */}
+      <div className="flex items-center justify-center pt-4 border-t">
+        {installUrl ? (
+          <Button variant="outline" size="sm" asChild>
+            <a href={installUrl} target="_blank" rel="noopener noreferrer">
+              <Github className="mr-2 h-4 w-4" />
+              Add More Repositories
+              <ExternalLink className="ml-2 h-4 w-4" />
+            </a>
+          </Button>
+        ) : (
+          <a
+            href="https://github.com/settings/installations"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1"
+          >
+            <Settings className="h-3 w-3" />
+            Manage repository access in GitHub Settings
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        )}
       </div>
     </div>
   )
@@ -580,6 +630,14 @@ export function NewProjectPage() {
       // Check installation status
       const installationData = await api.get<GitHubInstallationResponse>('/api/github/installation')
 
+      // Always fetch install URL so users can add more repos
+      try {
+        const installData = await api.get<GitHubInstallUrlResponse>('/api/github/install-url')
+        setInstallUrl(installData.installUrl)
+      } catch {
+        setInstallUrl(null)
+      }
+
       if (installationData.installed && installationData.installation) {
         setHasInstallation(true)
         setInstallationId(installationData.installation.id)
@@ -595,15 +653,6 @@ export function NewProjectPage() {
       } else {
         setHasInstallation(false)
         setRepos([])
-
-        // Get install URL
-        try {
-          const installData = await api.get<GitHubInstallUrlResponse>('/api/github/install-url')
-          setInstallUrl(installData.installUrl)
-        } catch {
-          // GitHub not configured
-          setInstallUrl(null)
-        }
       }
     } catch (err) {
       console.error('Failed to fetch GitHub data:', err)
@@ -734,8 +783,8 @@ export function NewProjectPage() {
         }
       }
 
-      // Navigate to the new project
-      navigate(`/projects/${response.project.id}`)
+      // Navigate to the new project's PRD tab so user can see PRD generation progress
+      navigate(`/projects/${response.project.id}?tab=prd`)
     } catch (err) {
       console.error('Failed to create project:', err)
       if (err instanceof ApiError) {

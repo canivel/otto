@@ -11,6 +11,7 @@ import {
   listRuns,
   getRunByIdInProject,
   createRun,
+  cancelRun,
   isValidAgent,
   isValidRunStatus,
   type CreateRunData,
@@ -401,6 +402,105 @@ async function getRunLogsHandler(req: Request, res: Response): Promise<void> {
 
 router.get('/:runId/logs', requireOrgContext, (req: Request, res: Response): void => {
   void getRunLogsHandler(req, res);
+});
+
+/**
+ * POST /api/projects/:projectId/runs/:runId/cancel
+ * Cancel a pending or running run
+ */
+async function cancelRunHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { org } = orgReq;
+    const { projectId, runId } = req.params;
+
+    if (!projectId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    if (!runId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Run ID is required',
+      });
+      return;
+    }
+
+    // Verify project exists and belongs to org
+    const project = await getProjectByIdInOrg(projectId, org.id);
+    if (!project) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Project not found',
+      });
+      return;
+    }
+
+    // Verify run exists and belongs to project
+    const existingRun = await getRunByIdInProject(runId, projectId);
+    if (!existingRun) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Run not found',
+      });
+      return;
+    }
+
+    const context = buildAuditContext(orgReq);
+    const cancelledRun = await cancelRun(runId, context);
+
+    if (!cancelledRun) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Run not found',
+      });
+      return;
+    }
+
+    res.status(200).json({
+      run: {
+        id: cancelledRun.id,
+        projectId: cancelledRun.projectId,
+        storyId: cancelledRun.storyId,
+        status: cancelledRun.status,
+        agent: cancelledRun.agent,
+        startedAt: cancelledRun.startedAt,
+        completedAt: cancelledRun.completedAt,
+        durationMs: cancelledRun.durationMs,
+        tokensUsed: cancelledRun.tokensUsed,
+        cost: cancelledRun.cost,
+        commitSha: cancelledRun.commitSha,
+        errorMessage: cancelledRun.errorMessage,
+        metadata: cancelledRun.metadata,
+        createdAt: cancelledRun.createdAt,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      const errorWithCode = error as Error & { code?: string };
+      if (errorWithCode.code === 'RUN_NOT_CANCELLABLE') {
+        res.status(400).json({
+          error: 'RunNotCancellable',
+          message: error.message,
+        });
+        return;
+      }
+    }
+
+    const message = error instanceof Error ? error.message : 'Failed to cancel run';
+    res.status(500).json({
+      error: 'CancelFailed',
+      message,
+    });
+  }
+}
+
+router.post('/:runId/cancel', requireOrgContext, (req: Request, res: Response): void => {
+  void cancelRunHandler(req, res);
 });
 
 export { router as runsRouter };

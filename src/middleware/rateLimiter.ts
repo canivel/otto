@@ -90,7 +90,6 @@ async function createRedisClient(): Promise<Redis | null> {
 
 // Shared Redis client for rate limiting
 let redisClient: Redis | null = null;
-let redisInitPromise: Promise<Redis | null> | null = null;
 let redisInitialized = false;
 
 /**
@@ -173,22 +172,22 @@ export const authRateLimiter = createRateLimiter({
 
 /**
  * Run creation rate limiter
- * 10 requests per minute (runs are expensive, limit creation)
+ * 30 requests per minute in dev, 10 in production (runs are expensive, limit creation)
  */
 export const runCreationRateLimiter = createRateLimiter({
   windowMs: 60 * 1000, // 1 minute
-  limit: 10,
+  limit: config.isDevelopment ? 30 : 10,
   prefix: 'runs',
   message: 'Too many run creation requests. Please wait before starting more runs.',
 });
 
 /**
  * General API rate limiter
- * 100 requests per minute (for normal API usage)
+ * 500 requests per minute in dev, 100 in production (for normal API usage)
  */
 export const apiRateLimiter = createRateLimiter({
   windowMs: 60 * 1000, // 1 minute
-  limit: 100,
+  limit: config.isDevelopment ? 500 : 100,
   prefix: 'api',
   message: 'Too many API requests. Please slow down.',
 });
