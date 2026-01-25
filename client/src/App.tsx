@@ -14,6 +14,8 @@ import { AuditLogPage } from './pages/AuditLogPage'
 import { BillingPage } from './pages/BillingPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { DocsPage } from './pages/DocsPage'
+import { SystemHealthPage } from './pages/SystemHealthPage'
+import { AgentsPage } from './pages/AgentsPage'
 import { AppLayout } from './layouts/AppLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { OrgProvider } from './contexts/OrgContext'
@@ -119,6 +121,8 @@ function AppContent() {
           <Route path="/billing" element={<BillingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/docs" element={<DocsPage />} />
+          <Route path="/system-health" element={<SystemHealthPage />} />
+          <Route path="/agents" element={<AgentsPage />} />
         </Route>
 
         {/* 404 page */}

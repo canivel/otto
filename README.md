@@ -43,7 +43,63 @@ Otto Agent enables teams to run AI coding agents at scale. It provides a web das
 | **PostgreSQL** | Primary database (Drizzle ORM) |
 | **Redis** | Job queues (BullMQ), rate limiting, caching |
 | **Kubernetes** | Agent runner pods for isolated execution |
+| **Orchestrator** | Autonomous multi-agent work assignment and health monitoring |
 | **Otto CLI** | Local agent runner for development |
+
+## Autonomous Orchestration
+
+Otto features a fully autonomous multi-agent orchestration system that enables 24/7 continuous development without human intervention.
+
+### Key Features
+
+- **Autonomous Work Loop** - Continuously picks up stories by priority and assigns agents
+- **Dynamic Agent Assignment** - Selects the best agent type (PM, Backend, Frontend, DevOps) per story
+- **PM Validation** - PM agent validates completed work against acceptance criteria
+- **Auto-Reopening** - Stories failing validation are reopened with feedback for retry
+- **Health Monitoring** - Detects stuck runs and automatically recovers
+- **Priority Management** - Work is processed by priority with dependency awareness
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  ORCHESTRATOR SERVICE (runs continuously)                       │
+│  ┌─────────────────────────────────────────────────────────────┐│
+│  │ Work Picker Loop (every 5s)                                 ││
+│  │  1. Find active projects with capacity                      ││
+│  │  2. Select next story by priority + dependencies            ││
+│  │  3. Assign appropriate agent type                           ││
+│  │  4. Create run and enqueue job                              ││
+│  └─────────────────────────────────────────────────────────────┘│
+│  ┌─────────────────────────────────────────────────────────────┐│
+│  │ Health Monitor (every 60s)                                  ││
+│  │  1. Detect stuck runs (no logs for 5+ minutes)              ││
+│  │  2. Recover or retry automatically                          ││
+│  │  3. Log health events for monitoring                        ││
+│  └─────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Orchestration API
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /api/orchestration/status` | Get orchestrator status |
+| `POST /api/orchestration/projects/:id/activate` | Activate autonomous mode for project |
+| `POST /api/orchestration/projects/:id/pause` | Pause project orchestration |
+| `GET /api/orchestration/agents/workload` | Get agent workload summary |
+| `GET /api/orchestration/agents/active-work` | Get current active work assignments |
+
+### Agent Types
+
+| Type | Description |
+|------|-------------|
+| `product_manager` | Validates work, manages priorities, reviews acceptance criteria |
+| `backend_developer` | APIs, databases, server-side logic |
+| `frontend_developer` | React, TypeScript, UI components |
+| `devops_engineer` | CI/CD, infrastructure, deployment |
+| `qa_engineer` | Testing, quality assurance |
+| `architect` | System design, architecture decisions |
 
 ## Quick Start
 

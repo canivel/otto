@@ -13,8 +13,12 @@ import {
   type Project,
   type PRD,
   type Story,
+  type Agent,
 } from '../db/schema/index.js';
 import { type PrdContent } from './prdService.js';
+import { getContextForAgent } from './agentContextService.js';
+import { selectAgentForStoryFromProject } from './projectAgentService.js';
+import { getLatestRecommendations } from './agentEvaluationService.js';
 
 /**
  * Context required for prompt generation
@@ -232,8 +236,11 @@ function generatePromptTemplate(params: {
   qualityGates: string[];
   recentProgress: string;
   context: PromptContext;
+  orgContext?: string | undefined;
+  pmFeedback?: string[] | undefined;
+  agentRole?: string | undefined;
 }): string {
-  const { project, prdContent, story, qualityGates, recentProgress, context } = params;
+  const { project, prdContent, story, qualityGates, recentProgress, context, orgContext, pmFeedback, agentRole } = params;
 
   const repoRoot = context.repoRoot ?? '/workspace';
   const iteration = context.iteration ?? 1;
@@ -365,7 +372,7 @@ ${recentProgress}
 - Description: ${project.description ?? 'No description'}
 - Repository: ${project.githubRepoUrl ?? 'Not connected'}
 - Branch: ${project.defaultBranch ?? 'main'}
-`;
+${agentRole ? `\n## Your Role\n${agentRole}\n` : ''}${orgContext ? `\n## Organization Context\n${orgContext}\n` : ''}${pmFeedback && pmFeedback.length > 0 ? `\n## PM Feedback from Previous Attempt\nAddress the following feedback from the Product Manager's evaluation of your last attempt:\n${pmFeedback.map((f, i) => `${i + 1}. ${f}`).join('\n')}\n` : ''}`;
 }
 
 /**
@@ -421,6 +428,57 @@ export async function generatePrompt(context: PromptContext): Promise<GeneratedP
     status: story.status,
   };
 
+  // Get agent assigned to the project for this story type
+  let orgContext: string | undefined;
+  let agentRole: string | undefined;
+  let selectedAgent: Agent | null = null;
+
+  if (context.orgId) {
+    try {
+      // Try to select an agent from the project's assigned agents
+      selectedAgent = await selectAgentForStoryFromProject(context.projectId, {
+        title: story.title,
+        description: story.description,
+      });
+
+      if (selectedAgent) {
+        // Get org context relevant to this agent
+        const contexts = await getContextForAgent(selectedAgent, context.orgId);
+        if (contexts.length > 0) {
+          orgContext = contexts
+            .map((ctx) => {
+              const typeName = ctx.type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+              return `### ${typeName}: ${ctx.name}\n${ctx.content}`;
+            })
+            .join('\n\n');
+        }
+
+        // Set agent role description
+        agentRole = `You are a ${selectedAgent.name} (${selectedAgent.type.replace(/_/g, ' ')}).`;
+        if (selectedAgent.capabilities && selectedAgent.capabilities.length > 0) {
+          agentRole += ` Your expertise includes: ${selectedAgent.capabilities.join(', ')}.`;
+        }
+        if (selectedAgent.systemPrompt) {
+          agentRole += `\n\n${selectedAgent.systemPrompt}`;
+        }
+      }
+    } catch (error) {
+      // Continue without org context if fetching fails
+      console.warn('Failed to fetch org context:', error);
+    }
+  }
+
+  // Get PM feedback from previous evaluation if this is a re-run
+  let pmFeedback: string[] | undefined;
+  if (context.storyId) {
+    try {
+      pmFeedback = await getLatestRecommendations(context.storyId);
+    } catch (error) {
+      // Continue without PM feedback if fetching fails
+      console.warn('Failed to fetch PM feedback:', error);
+    }
+  }
+
   // Generate the prompt
   const prompt = generatePromptTemplate({
     project,
@@ -429,6 +487,9 @@ export async function generatePrompt(context: PromptContext): Promise<GeneratedP
     qualityGates,
     recentProgress,
     context,
+    orgContext,
+    pmFeedback,
+    agentRole,
   });
 
   // Build metadata

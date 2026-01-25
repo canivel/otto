@@ -5,6 +5,24 @@
 
 import { createInstallationOctokit } from './githubService.js';
 import { getProjectByIdInOrg } from './projectService.js';
+import { getDb } from '../db/index.js';
+import { githubInstallations } from '../db/schema/index.js';
+import { eq } from 'drizzle-orm';
+
+/**
+ * Get the numeric installation ID from a UUID reference
+ * The project stores a UUID that references github_installations.id,
+ * but the GitHub API needs the numeric installation_id
+ */
+async function getNumericInstallationId(installationUuid: string): Promise<number | null> {
+  const db = getDb();
+  const result = await db
+    .select({ installationId: githubInstallations.installationId })
+    .from(githubInstallations)
+    .where(eq(githubInstallations.id, installationUuid))
+    .limit(1);
+  return result[0]?.installationId ?? null;
+}
 
 /**
  * File node in the file tree
@@ -171,7 +189,15 @@ export async function getProjectFileTree(
     throw error;
   }
 
-  const octokit = await createInstallationOctokit(parseInt(project.githubInstallationId, 10));
+  // Look up the numeric installation ID from the UUID
+  const numericInstallationId = await getNumericInstallationId(project.githubInstallationId);
+  if (!numericInstallationId) {
+    const error = new Error('GitHub installation not found');
+    (error as Error & { code?: string }).code = 'NO_GITHUB';
+    throw error;
+  }
+
+  const octokit = await createInstallationOctokit(numericInstallationId);
 
   // Get contents at the specified path
   const response = await octokit.repos.getContent({
@@ -251,7 +277,15 @@ export async function getProjectFileContent(
     throw error;
   }
 
-  const octokit = await createInstallationOctokit(parseInt(project.githubInstallationId, 10));
+  // Look up the numeric installation ID from the UUID
+  const numericInstallationId = await getNumericInstallationId(project.githubInstallationId);
+  if (!numericInstallationId) {
+    const error = new Error('GitHub installation not found');
+    (error as Error & { code?: string }).code = 'NO_GITHUB';
+    throw error;
+  }
+
+  const octokit = await createInstallationOctokit(numericInstallationId);
 
   // Get file content
   const response = await octokit.repos.getContent({

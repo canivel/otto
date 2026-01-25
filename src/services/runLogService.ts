@@ -5,7 +5,7 @@
 
 import { eq, and, gte, lte, desc, asc, sql } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
-import { runLogs, type NewRunLog, type RunLog } from '../db/schema/index.js';
+import { runLogs, runs, type NewRunLog, type RunLog } from '../db/schema/index.js';
 
 /**
  * Log type for classification
@@ -250,9 +250,12 @@ export async function flushLogs(runId: string): Promise<void> {
     content: entry.content,
   }));
 
-  // Batch insert
+  // Batch insert logs and update lastLogAt
   const db = getDb();
-  await db.insert(runLogs).values(records);
+  await Promise.all([
+    db.insert(runLogs).values(records),
+    db.update(runs).set({ lastLogAt: new Date() }).where(eq(runs.id, runId)),
+  ]);
 }
 
 /**

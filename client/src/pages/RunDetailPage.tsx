@@ -32,6 +32,9 @@ import {
   RefreshCw,
   Copy,
   Check,
+  HeartPulse,
+  Wrench,
+  Activity,
 } from 'lucide-react'
 
 // Types
@@ -50,6 +53,20 @@ interface Run {
   errorMessage: string | null
   metadata?: Record<string, unknown>
   createdAt: string
+  // Health monitoring fields
+  lastHeartbeatAt?: string | null
+  lastLogAt?: string | null
+  recoveryAttempts?: number
+  podName?: string | null
+  podNamespace?: string | null
+}
+
+interface RunActivity {
+  runId: string
+  status: string
+  lastHeartbeatAt: string | null
+  lastLogAt: string | null
+  startedAt: string | null
 }
 
 interface Project {
@@ -106,6 +123,21 @@ function formatDuration(ms: number): string {
   const hours = Math.floor(mins / 60)
   const remainingMins = mins % 60
   return `${hours}h ${remainingMins}m`
+}
+
+function formatRelativeTime(dateString: string): string {
+  const date = new Date(dateString)
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffSec = Math.floor(diffMs / 1000)
+  const diffMin = Math.floor(diffSec / 60)
+
+  if (diffSec < 10) return 'just now'
+  if (diffSec < 60) return `${diffSec}s ago`
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour}h ago`
+  return formatDateTime(dateString)
 }
 
 function getRunStatusIcon(status: Run['status'], className = 'h-5 w-5') {
@@ -324,6 +356,14 @@ export function RunDetailPage() {
   const [logsLoading, setLogsLoading] = useState(false)
   const [logsPagination, setLogsPagination] = useState<LogsResponse['pagination'] | null>(null)
 
+  // Health monitoring state
+  const [activity, setActivity] = useState<RunActivity | null>(null)
+  const [isRecovering, setIsRecovering] = useState(false)
+  const [recoveryResult, setRecoveryResult] = useState<{
+    success: boolean
+    message: string
+  } | null>(null)
+
   // Fetch run details
   const fetchRunDetails = useCallback(async () => {
     if (!projectId || !runId) return
@@ -397,6 +437,62 @@ export function RunDetailPage() {
     }
   }
 
+  // Fetch run activity (heartbeat, last log time)
+  const fetchActivity = useCallback(async () => {
+    if (!projectId || !runId) return
+
+    try {
+      const data = await api.get<RunActivity>(
+        `/api/projects/${projectId}/runs/${runId}/activity`
+      )
+      setActivity(data)
+    } catch (err) {
+      // Activity endpoint may not exist for all runs
+      console.debug('Failed to fetch activity:', err)
+    }
+  }, [projectId, runId])
+
+  // Trigger manual recovery
+  const handleRecovery = async () => {
+    if (!runId) return
+
+    setIsRecovering(true)
+    setRecoveryResult(null)
+
+    try {
+      const result = await api.post<{
+        success: boolean
+        action: string
+        newRunId?: string
+        error?: string
+      }>(`/api/health/system/runs/${runId}/recover`, {})
+
+      if (result.success) {
+        setRecoveryResult({
+          success: true,
+          message: result.newRunId
+            ? `Recovery successful. New run created: ${result.newRunId.slice(0, 8)}`
+            : `Recovery action: ${result.action}`,
+        })
+        // Refresh run details
+        fetchRunDetails()
+      } else {
+        setRecoveryResult({
+          success: false,
+          message: result.error || 'Recovery failed',
+        })
+      }
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Recovery request failed'
+      setRecoveryResult({
+        success: false,
+        message,
+      })
+    } finally {
+      setIsRecovering(false)
+    }
+  }
+
   // Initial fetch
   useEffect(() => {
     fetchRunDetails()
@@ -405,8 +501,20 @@ export function RunDetailPage() {
   useEffect(() => {
     if (run) {
       fetchLogs(0)
+      fetchActivity()
     }
-  }, [run, fetchLogs])
+  }, [run, fetchLogs, fetchActivity])
+
+  // Auto-refresh for pending/running runs
+  useEffect(() => {
+    if (run?.status === 'pending' || run?.status === 'running') {
+      const interval = setInterval(() => {
+        fetchRunDetails()
+        fetchActivity()
+      }, 5000) // Refresh every 5 seconds while pending/running
+      return () => clearInterval(interval)
+    }
+  }, [run?.status, fetchRunDetails, fetchActivity])
 
   // Show org selection prompt if no org
   if (!hasOrg) {
@@ -565,41 +673,160 @@ export function RunDetailPage() {
         </Card>
       </div>
 
-      {/* Timeline */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Timeline</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Created</span>
-              <span>{formatDateTime(run.createdAt)}</span>
+      {/* Timeline and Health Status in two columns */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Timeline */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Timeline</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Created</span>
+                <span>{formatDateTime(run.createdAt)}</span>
+              </div>
+              {run.startedAt && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Started</span>
+                  <span>{formatDateTime(run.startedAt)}</span>
+                </div>
+              )}
+              {run.completedAt && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Completed</span>
+                  <span>{formatDateTime(run.completedAt)}</span>
+                </div>
+              )}
             </div>
-            {run.startedAt && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Started</span>
-                <span>{formatDateTime(run.startedAt)}</span>
+          </CardContent>
+        </Card>
+
+        {/* Health Status */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Activity className="h-4 w-4" />
+                Health Status
+              </CardTitle>
+              {(run.status === 'pending' || run.status === 'running') && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRecovery}
+                  disabled={isRecovering}
+                >
+                  {isRecovering ? (
+                    <>
+                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                      Recovering...
+                    </>
+                  ) : (
+                    <>
+                      <Wrench className="mr-2 h-4 w-4" />
+                      Recover
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3 text-sm">
+              {/* Last Heartbeat */}
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground flex items-center gap-2">
+                  <HeartPulse className="h-4 w-4" />
+                  Last Heartbeat
+                </span>
+                <span className={activity?.lastHeartbeatAt ? 'text-green-600' : 'text-muted-foreground'}>
+                  {activity?.lastHeartbeatAt
+                    ? formatRelativeTime(activity.lastHeartbeatAt)
+                    : 'No heartbeat'}
+                </span>
               </div>
-            )}
-            {run.completedAt && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Completed</span>
-                <span>{formatDateTime(run.completedAt)}</span>
+
+              {/* Last Log */}
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground flex items-center gap-2">
+                  <TerminalIcon className="h-4 w-4" />
+                  Last Log Activity
+                </span>
+                <span>
+                  {activity?.lastLogAt
+                    ? formatRelativeTime(activity.lastLogAt)
+                    : 'No logs'}
+                </span>
               </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+
+              {/* Recovery Attempts */}
+              {(run.recoveryAttempts ?? 0) > 0 && (
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground">Recovery Attempts</span>
+                  <Badge variant={(run.recoveryAttempts ?? 0) >= 3 ? 'destructive' : 'warning'}>
+                    {run.recoveryAttempts} / 3
+                  </Badge>
+                </div>
+              )}
+
+              {/* Pod Info */}
+              {run.podName && (
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground">Pod</span>
+                  <span className="font-mono text-xs">{run.podName}</span>
+                </div>
+              )}
+
+              {/* Recovery Result */}
+              {recoveryResult && (
+                <div
+                  className={`mt-3 rounded-md p-3 ${
+                    recoveryResult.success
+                      ? 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-400'
+                      : 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {recoveryResult.success ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <XCircle className="h-4 w-4" />
+                    )}
+                    <span className="text-sm">{recoveryResult.message}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Logs - Use Terminal for active runs, LogViewer for completed runs */}
-      {run.status === 'running' || run.status === 'pending' ? (
+      {run.status === 'running' ? (
         <Card className="overflow-hidden">
           <Terminal
             runId={run.id}
-            isRunning={run.status === 'running'}
+            isRunning={true}
             className="h-[500px]"
           />
+        </Card>
+      ) : run.status === 'pending' ? (
+        <Card>
+          <CardContent className="flex flex-col items-center py-12 text-center">
+            <Clock className="h-12 w-12 text-yellow-500 animate-pulse" />
+            <h2 className="mt-4 text-lg font-medium">Waiting to Start</h2>
+            <p className="mt-2 text-muted-foreground">
+              This run is queued and waiting for an available worker.
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              It will start automatically when a worker picks it up.
+            </p>
+            <Button variant="outline" onClick={fetchRunDetails} className="mt-6">
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Refresh Status
+            </Button>
+          </CardContent>
         </Card>
       ) : (
         <LogViewer

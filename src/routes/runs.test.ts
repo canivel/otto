@@ -118,6 +118,7 @@ describe('Run routes', () => {
     storyId: 'story-uuid',
     status: 'pending' as const,
     agent: 'claude',
+    agentId: null,
     startedAt: null,
     completedAt: null,
     durationMs: null,
@@ -127,6 +128,12 @@ describe('Run routes', () => {
     errorMessage: null,
     metadata: {},
     createdAt: new Date(),
+    // Health monitoring fields
+    lastHeartbeatAt: null,
+    lastLogAt: null,
+    recoveryAttempts: 0,
+    podName: null,
+    podNamespace: null,
   };
 
   const mockAuthenticatedWithOrg = () => {

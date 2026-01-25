@@ -16,6 +16,8 @@ import {
   ChevronRight,
   Moon,
   Sun,
+  Activity,
+  Bot,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -28,6 +30,8 @@ import { useOrgContext } from '@/hooks/useOrgContext'
 const navItems = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Projects', href: '/projects', icon: FolderKanban },
+  { name: 'Agents', href: '/agents', icon: Bot },
+  { name: 'System Health', href: '/system-health', icon: Activity },
   { name: 'Team', href: '/team', icon: Users },
   { name: 'Billing', href: '/billing', icon: CreditCard },
   { name: 'Settings', href: '/settings', icon: Settings },

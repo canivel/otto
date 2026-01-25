@@ -122,6 +122,10 @@ describe('Story routes', () => {
     acceptanceCriteria: ['AC 1', 'AC 2'],
     completedAt: null,
     createdAt: new Date(),
+    priority: 50,
+    pmFeedback: null,
+    validationFailures: 0,
+    lastValidatedAt: null,
   };
 
   const mockStoryWithDeps = {

@@ -248,7 +248,9 @@ export async function createRunPod(
         {
           name: 'agent-runner',
           image: config.k8s.agentImage,
-          imagePullPolicy: 'IfNotPresent',
+          // Use 'Never' for local development with kind/minikube
+          // Use 'IfNotPresent' or 'Always' for production with container registry
+          imagePullPolicy: config.isDevelopment ? 'Never' : 'IfNotPresent',
           env: containerEnv,
           resources: {
             requests: {
@@ -278,11 +280,12 @@ export async function createRunPod(
         },
       ],
       // Security context for isolation
+      // Note: uid/gid 1001 matches the 'agent' user created in the Dockerfile
       securityContext: {
         runAsNonRoot: true,
-        runAsUser: 1000,
-        runAsGroup: 1000,
-        fsGroup: 1000,
+        runAsUser: 1001,
+        runAsGroup: 1001,
+        fsGroup: 1001,
       },
     },
   };
@@ -295,7 +298,39 @@ export async function createRunPod(
 
     return podName;
   } catch (error) {
-    const err = error as Error & { response?: { body?: { message?: string } } };
+    const err = error as Error & { response?: { statusCode?: number; body?: { message?: string } } };
+
+    // Handle 409 Conflict - pod already exists
+    if (err.response?.statusCode === 409) {
+      console.log(`[K8sService] Pod ${podName} already exists, checking status...`);
+
+      // Check if the existing pod is in a terminal state
+      const existingPod = await getPodStatus(podName, namespace);
+
+      if (existingPod) {
+        // If pod is in a terminal state (succeeded/failed), delete it and retry
+        if (existingPod.status === 'succeeded' || existingPod.status === 'failed') {
+          console.log(`[K8sService] Existing pod ${podName} is in terminal state (${existingPod.status}), deleting and recreating...`);
+          await deletePod(podName, namespace);
+
+          // Wait a moment for deletion to complete
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+
+          // Retry pod creation
+          await api.createNamespacedPod({
+            namespace,
+            body: podSpec,
+          });
+
+          return podName;
+        }
+
+        // If pod is still running or pending, return its name (we'll monitor it)
+        console.log(`[K8sService] Pod ${podName} already exists in state: ${existingPod.status}, reusing...`);
+        return podName;
+      }
+    }
+
     const message = err.response?.body?.message ?? err.message;
     throw new Error(`Failed to create pod: ${message}`);
   }

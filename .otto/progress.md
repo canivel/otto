@@ -307,3 +307,16 @@ Started: Tue, Jan 20, 2026  7:33:32 PM
 - Commit: 957c74c feat(US-036): Implement Runs list and detail pages (bundled)
 - Key files: client/src/pages/LandingPage.tsx
 - Notes: Full landing page with hero, features (6 cards), how it works (4 steps), pricing (Free/Pro/Enterprise), FAQ (6 items), footer. Dark mode toggle. Auth users redirected to dashboard. Responsive design.
+
+### Autonomous Multi-Agent Orchestration System
+- Key files: src/services/orchestratorService.ts, src/services/agentCapacityService.ts, src/services/storyPriorityService.ts, src/services/healthMonitorService.ts, src/routes/orchestration.ts, client/src/pages/AgentsPage.tsx
+- Database: drizzle/0007_orchestration_system.sql, src/db/schema/projectOrchestration.ts, src/db/schema/agentWorkAssignments.ts, src/db/schema/agentContext.ts, src/db/schema/agentEvaluations.ts, src/db/schema/systemHealthEvents.ts
+- Notes: Autonomous orchestration loop picks up work every 5s, assigns agents dynamically based on story type, health monitor detects stuck runs (no logs for 5min) and recovers. PM validation validates completed work against acceptance criteria. Stories failing validation are reopened with feedback.
+- Features:
+  - Work Picker Loop: Finds active projects, selects stories by priority, assigns appropriate agent types
+  - Health Monitor: Detects stuck runs, auto-recovery with requeue
+  - Agent Capacity: Tracks agent workload, ensures capacity before assignment
+  - Priority Management: Stories ordered by priority DESC, dependencies checked
+  - PM Validation: Evaluates completed work, reopens with feedback if issues found
+- Tables created: agents, project_agents, agent_work_assignments, project_orchestration, system_health_events, agent_context, agent_evaluations
+- API endpoints: /api/orchestration/status, /projects/:id/activate, /projects/:id/pause, /agents/workload, /agents/active-work

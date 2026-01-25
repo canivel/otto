@@ -30,6 +30,7 @@ import {
   Users,
   Activity,
 } from 'lucide-react'
+import { SystemHealthWidget, SystemHealthAlert } from '@/components/SystemHealthWidget'
 
 // Types for API responses
 interface Project {
@@ -452,8 +453,11 @@ export function DashboardPage() {
         </div>
       )}
 
+      {/* System Health Alert - shows when stuck runs detected */}
+      <SystemHealthAlert />
+
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         {isLoadingProjects ? (
           <StatCardSkeleton />
         ) : (
@@ -529,6 +533,9 @@ export function DashboardPage() {
             </CardContent>
           </Card>
         )}
+
+        {/* System Health Widget */}
+        <SystemHealthWidget />
       </div>
 
       {/* Story Completion Bar */}

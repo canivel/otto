@@ -144,6 +144,10 @@ describe('PRD routes', () => {
     acceptanceCriteria: null,
     completedAt: null,
     createdAt: new Date(),
+    priority: 50,
+    pmFeedback: null,
+    validationFailures: 0,
+    lastValidatedAt: null,
   };
 
   const mockAuthenticatedWithOrg = () => {

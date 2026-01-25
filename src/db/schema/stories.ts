@@ -3,7 +3,7 @@
  * Represents individual stories extracted from a PRD
  */
 
-import { pgTable, uuid, varchar, text, timestamp, pgEnum, index, unique } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, pgEnum, index, unique, integer } from 'drizzle-orm/pg-core';
 import { prds } from './prds.js';
 
 /**
@@ -28,6 +28,14 @@ export const stories = pgTable(
     status: storyStatusEnum('status').notNull().default('open'),
     dependsOn: text('depends_on').array(), // Array of story IDs like ["US-001", "US-002"]
     acceptanceCriteria: text('acceptance_criteria').array(),
+    // Priority for orchestration (0-100, higher = more urgent)
+    priority: integer('priority').notNull().default(50),
+    // PM feedback when story is reopened after failed validation
+    pmFeedback: text('pm_feedback').array(),
+    // Number of times PM validation has failed for this story
+    validationFailures: integer('validation_failures').notNull().default(0),
+    // Last time PM validated this story
+    lastValidatedAt: timestamp('last_validated_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -35,6 +43,7 @@ export const stories = pgTable(
     index('stories_prd_id_idx').on(table.prdId),
     index('stories_story_id_idx').on(table.storyId),
     index('stories_status_idx').on(table.status),
+    index('stories_priority_status_idx').on(table.status, table.priority),
     unique('stories_prd_story_id_unique').on(table.prdId, table.storyId),
   ]
 );

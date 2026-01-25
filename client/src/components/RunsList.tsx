@@ -284,8 +284,8 @@ function RunTimelineItem({
               </p>
 
               {run.errorMessage && (
-                <p className="mt-1 text-xs text-destructive truncate">
-                  {run.errorMessage}
+                <p className="mt-1 text-xs text-destructive truncate max-w-full overflow-hidden" title={run.errorMessage}>
+                  {run.errorMessage.length > 80 ? `${run.errorMessage.slice(0, 80)}...` : run.errorMessage}
                 </p>
               )}
 

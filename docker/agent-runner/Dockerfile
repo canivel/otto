@@ -63,8 +63,10 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 RUN ln -sf /usr/bin/python3 /usr/bin/python
 
 # Create non-root user for security (matches K8s pod security context)
-RUN groupadd -g 1000 agent && \
-    useradd -u 1000 -g agent -m -s /bin/bash agent
+# Note: node:20-bookworm-slim already has node user with uid/gid 1000
+# We'll use a different uid to avoid conflicts
+RUN groupadd -g 1001 agent && \
+    useradd -u 1001 -g agent -m -s /bin/bash agent
 
 # Set up npm global directory for the agent user
 ENV NPM_CONFIG_PREFIX=/home/agent/.npm-global

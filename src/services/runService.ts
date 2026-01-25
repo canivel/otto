@@ -105,7 +105,8 @@ async function getCurrentPrdId(projectId: string): Promise<string | null> {
 
 /**
  * Get the next open story for a project
- * Returns the first story that is 'open' and has all dependencies completed
+ * Returns the first story that is 'open' (or 'in_progress' with failed run)
+ * and has all dependencies completed
  *
  * @param projectId - Project ID
  * @returns Story ID (UUID) or null if no open stories
@@ -132,9 +133,45 @@ export async function getNextOpenStory(projectId: string): Promise<string | null
     storyStatusMap.set(story.storyId, story.status);
   }
 
-  // Find the first open story whose dependencies are all done
+  // Get all failed runs to check for stories that can be retried
+  const failedRunStoryIds = new Set<string>();
+  const allRuns = await db
+    .select({ storyId: runs.storyId, status: runs.status })
+    .from(runs)
+    .where(eq(runs.projectId, projectId));
+
+  // Group runs by storyId and check if the latest run failed
+  const runsByStory = new Map<string, string[]>();
+  for (const run of allRuns) {
+    if (run.storyId) {
+      const statuses = runsByStory.get(run.storyId) ?? [];
+      statuses.push(run.status);
+      runsByStory.set(run.storyId, statuses);
+    }
+  }
+
+  // Mark stories as retriable if they have a failed run and no successful/running runs
+  for (const [storyId, statuses] of runsByStory.entries()) {
+    const hasSuccess = statuses.includes('success');
+    const hasRunning = statuses.includes('running') || statuses.includes('pending');
+    const hasFailed = statuses.includes('failed');
+    if (hasFailed && !hasSuccess && !hasRunning) {
+      failedRunStoryIds.add(storyId);
+    }
+  }
+
+  // Find the first eligible story (open OR in_progress with failed run) whose dependencies are all done
   for (const story of allStories) {
-    if (story.status !== 'open') {
+    // Skip stories that are done or have running/pending runs
+    if (story.status === 'done') {
+      continue;
+    }
+
+    // Story is eligible if it's open OR if it's in_progress with a failed run
+    const isOpen = story.status === 'open';
+    const isRetriable = story.status === 'in_progress' && failedRunStoryIds.has(story.id);
+
+    if (!isOpen && !isRetriable) {
       continue;
     }
 

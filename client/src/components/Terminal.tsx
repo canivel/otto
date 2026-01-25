@@ -251,6 +251,7 @@ export function Terminal({ runId, isRunning = false, className = '' }: TerminalP
   useEffect(() => {
     let isMounted = true
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
+    let connectionTimeout: ReturnType<typeof setTimeout> | null = null
 
     const connect = async (): Promise<void> => {
       // Clean up existing connection
@@ -266,7 +267,12 @@ export function Terminal({ runId, isRunning = false, className = '' }: TerminalP
       try {
         const token = await getToken()
         if (!token || !isMounted) {
-          if (isMounted) setStatus('error')
+          if (isMounted) {
+            setStatus('error')
+            if (xtermRef.current) {
+              xtermRef.current.writeln(`${COLORS.stderr}[Terminal] Failed to get authentication token${COLORS.reset}`)
+            }
+          }
           return
         }
 
@@ -274,7 +280,23 @@ export function Terminal({ runId, isRunning = false, className = '' }: TerminalP
         const ws = new WebSocket(wsUrl)
         wsRef.current = ws
 
+        // Set a connection timeout - if we don't get connected within 10 seconds, show error
+        connectionTimeout = setTimeout(() => {
+          if (isMounted && ws.readyState !== WebSocket.OPEN) {
+            if (xtermRef.current) {
+              xtermRef.current.writeln(`${COLORS.stderr}[Terminal] Connection timeout - server may be unavailable${COLORS.reset}`)
+            }
+            setStatus('error')
+            ws.close()
+          }
+        }, 10000)
+
         ws.onopen = () => {
+          // Clear connection timeout
+          if (connectionTimeout) {
+            clearTimeout(connectionTimeout)
+            connectionTimeout = null
+          }
           // Subscribe to run logs
           ws.send(JSON.stringify({
             type: 'subscribe',
@@ -293,10 +315,23 @@ export function Terminal({ runId, isRunning = false, className = '' }: TerminalP
                 }
                 break
               case 'subscribed':
-                if (isMounted) setStatus('connected')
+                if (isMounted) {
+                  setStatus('connected')
+                  if (xtermRef.current) {
+                    xtermRef.current.writeln(`${COLORS.system}[Terminal] Connected to run ${runId.slice(0, 8)}${COLORS.reset}`)
+                  }
+                }
                 break
               case 'error':
                 console.error('WebSocket error:', message.error)
+                // Display error in terminal
+                if (xtermRef.current) {
+                  xtermRef.current.writeln(`${COLORS.stderr}[Terminal] Error: ${message.error}${COLORS.reset}`)
+                }
+                // Set error status for access/subscription errors
+                if (message.error?.includes('Access denied') || message.error?.includes('not found')) {
+                  if (isMounted) setStatus('error')
+                }
                 break
               case 'pong':
                 if (message.data?.connected && isMounted) {
@@ -311,7 +346,17 @@ export function Terminal({ runId, isRunning = false, className = '' }: TerminalP
 
         ws.onerror = (err) => {
           console.error('WebSocket error:', err)
-          if (isMounted) setStatus('error')
+          // Clear connection timeout on error
+          if (connectionTimeout) {
+            clearTimeout(connectionTimeout)
+            connectionTimeout = null
+          }
+          if (isMounted) {
+            setStatus('error')
+            if (xtermRef.current) {
+              xtermRef.current.writeln(`${COLORS.stderr}[Terminal] WebSocket connection error${COLORS.reset}`)
+            }
+          }
         }
 
         ws.onclose = (event) => {
@@ -345,6 +390,10 @@ export function Terminal({ runId, isRunning = false, className = '' }: TerminalP
       if (wsRef.current) {
         wsRef.current.close(1000, 'Component unmount')
         wsRef.current = null
+      }
+      // Clear connection timeout
+      if (connectionTimeout) {
+        clearTimeout(connectionTimeout)
       }
       // Clear reconnect timeout
       if (reconnectTimeout) {

@@ -8,13 +8,15 @@
 import { Worker, Job } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
-import { runs, projects, stories, type Project, type Story } from '../db/schema/index.js';
+import { runs, projects, stories, githubInstallations, type Project, type Story } from '../db/schema/index.js';
 import {
   getConnectionOptions,
+  enqueueRunJob,
   type RunJobData,
   type RunJobResult,
   RUN_QUEUE_NAME,
 } from '../queues/runQueue.js';
+import { getNextOpenStory } from '../services/runService.js';
 import {
   createRunPod,
   deletePod,
@@ -28,6 +30,8 @@ import {
   storePromptInRunMetadata,
   StoryValidationError,
 } from '../services/promptService.js';
+import { getInstallationToken } from '../services/githubService.js';
+import { config } from '../config/index.js';
 import {
   addSystemLog,
   flushLogs,
@@ -38,6 +42,8 @@ import { updateStoryStatusByUuid } from '../services/storyService.js';
 import { getRunLogs } from '../services/runLogService.js';
 import { recordAndReportUsage } from '../services/usageService.js';
 import { uploadRunArtifacts } from '../services/storageService.js';
+import { enqueueEvaluationJob } from '../queues/evaluationQueue.js';
+import { getProjectPmAgent } from '../services/projectAgentService.js';
 
 /**
  * Worker instance singleton
@@ -88,6 +94,24 @@ async function getProject(projectId: string): Promise<Project | null> {
     .where(eq(projects.id, projectId))
     .limit(1);
   return result[0] ?? null;
+}
+
+/**
+ * Get the numeric GitHub installation ID from the UUID stored in projects
+ * The projects table stores the UUID from github_installations.id,
+ * but we need the numeric installation_id for GitHub API calls
+ *
+ * @param installationUuid - The UUID from project.githubInstallationId
+ * @returns The numeric GitHub installation ID, or null if not found
+ */
+async function getNumericInstallationId(installationUuid: string): Promise<number | null> {
+  const db = getDb();
+  const result = await db
+    .select({ installationId: githubInstallations.installationId })
+    .from(githubInstallations)
+    .where(eq(githubInstallations.id, installationUuid))
+    .limit(1);
+  return result[0]?.installationId ?? null;
 }
 
 /**
@@ -371,6 +395,63 @@ async function handlePodCompletion(
       );
     }
 
+    // Queue PM evaluation if a PM agent is assigned to the project
+    try {
+      const pmAgent = await getProjectPmAgent(projectId);
+      if (pmAgent) {
+        await enqueueEvaluationJob({
+          runId,
+          projectId,
+          storyId,
+          pmAgentId: pmAgent.id,
+        });
+        console.log(`[RunWorker] Queued PM evaluation for run ${runId}`);
+        await addSystemLog(runId, `[system] PM evaluation queued`);
+      }
+    } catch (evalError) {
+      // Evaluation queuing failure should not fail the run
+      console.warn(`[RunWorker] Failed to queue PM evaluation for run ${runId}:`, evalError);
+    }
+
+    // Auto-progress: Queue the next open story if available
+    try {
+      const nextStoryId = await getNextOpenStory(projectId);
+      if (nextStoryId) {
+        console.log(`[RunWorker] Auto-queuing next story ${nextStoryId} for project ${projectId}`);
+        await addSystemLog(runId, `[system] Auto-queuing next story`);
+
+        // Create a new run record for the next story
+        const db = getDb();
+        const newRun = await db
+          .insert(runs)
+          .values({
+            projectId,
+            storyId: nextStoryId,
+            agent,
+            status: 'pending',
+            metadata: { autoQueued: true, previousRunId: runId },
+          })
+          .returning();
+
+        if (newRun[0]) {
+          // Enqueue the job
+          await enqueueRunJob({
+            runId: newRun[0].id,
+            projectId,
+            storyId: nextStoryId,
+            agent,
+          });
+          console.log(`[RunWorker] Created and queued next run ${newRun[0].id} for story ${nextStoryId}`);
+        }
+      } else {
+        console.log(`[RunWorker] No more open stories for project ${projectId} - all done!`);
+        await addSystemLog(runId, `[system] All stories completed!`);
+      }
+    } catch (autoProgressError) {
+      // Auto-progress failure should not fail the current run
+      console.warn(`[RunWorker] Failed to auto-progress to next story:`, autoProgressError);
+    }
+
     // Build result object, only including commitSha if defined
     const result: RunJobResult = {
       runId,
@@ -547,6 +628,16 @@ async function processRunJob(
   const startTime = new Date();
   await updateRunStatus(runId, 'running', { startedAt: startTime });
 
+  // Update story status to 'in_progress' when run starts
+  if (storyId) {
+    try {
+      await updateStoryStatusByUuid(storyId, 'in_progress');
+      console.log(`[RunWorker] Story ${storyId} marked as in_progress`);
+    } catch (error) {
+      console.warn(`[RunWorker] Failed to update story status to in_progress:`, error);
+    }
+  }
+
   // Update progress: job picked up
   await job.updateProgress(10);
 
@@ -612,6 +703,41 @@ async function processRunJob(
       throw error;
     }
 
+    // Get GitHub installation token for repo authentication
+    let repoUrl = project.githubRepoUrl ?? '';
+    if (project.githubInstallationId && repoUrl) {
+      try {
+        // project.githubInstallationId is a UUID that references github_installations.id
+        // We need to look up the numeric installation_id for GitHub API calls
+        const numericInstallationId = await getNumericInstallationId(project.githubInstallationId);
+        if (numericInstallationId) {
+          const token = await getInstallationToken(numericInstallationId);
+          // Insert token into repo URL for authentication
+          // https://github.com/user/repo.git -> https://x-access-token:TOKEN@github.com/user/repo.git
+          repoUrl = repoUrl.replace('https://github.com/', `https://x-access-token:${token}@github.com/`);
+          console.log(`[RunWorker] Using GitHub App token for repo authentication (installation: ${numericInstallationId})`);
+        } else {
+          console.warn(`[RunWorker] GitHub installation ${project.githubInstallationId} not found in database`);
+        }
+      } catch (error) {
+        console.warn(`[RunWorker] Failed to get GitHub installation token, trying without auth:`, error);
+        // Continue without token - will fail if repo is private
+      }
+    }
+
+    // Build environment variables for the pod
+    const podEnvVars: Record<string, string> = {};
+
+    // Pass Anthropic API key for Claude agent
+    if (agent === 'claude' && config.anthropicApiKey) {
+      podEnvVars['ANTHROPIC_API_KEY'] = config.anthropicApiKey;
+    }
+
+    // Pass OpenAI API key for OpenAI agent
+    if ((agent === 'openai' || agent === 'codex') && config.openaiApiKey) {
+      podEnvVars['OPENAI_API_KEY'] = config.openaiApiKey;
+    }
+
     podName = await createRunPod({
       runId,
       orgId: project.orgId,
@@ -619,13 +745,10 @@ async function processRunJob(
       storyId: storyId ?? null,
       storyTitle,
       agent,
-      repoUrl: project.githubRepoUrl ?? '',
+      repoUrl,
       branch: project.defaultBranch ?? 'main',
       prompt,
-      envVars: {
-        // Environment variables will be expanded in future stories
-        // to include API keys, etc.
-      },
+      envVars: podEnvVars,
     });
 
     // Store pod name in run metadata

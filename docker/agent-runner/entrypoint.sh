@@ -88,25 +88,47 @@ clone_repo() {
     local branch="${BRANCH:-main}"
 
     log_info "Cloning repository: ${repo_url}"
-    log_info "Branch: ${branch}"
+    log_info "Target branch: ${branch}"
 
-    # Clone without depth limit to allow pushes (shallow clones can't push)
-    if ! git clone --branch "${branch}" "${repo_url}" /workspace/repo 2>&1; then
+    # First, try to clone without specifying a branch (handles empty repos)
+    if ! git clone "${repo_url}" /workspace/repo 2>&1; then
         log_error "Failed to clone repository"
         exit 1
     fi
 
     cd /workspace/repo
-    log_success "Repository cloned successfully"
 
-    # Configure git user for commits
+    # Configure git user for commits (needed before any git operations)
     git config user.email "agent@ottoagent.dev"
     git config user.name "Otto Agent"
 
-    # Log repo info
-    log_info "Repository info:"
-    log_info "  - HEAD: $(git rev-parse --short HEAD)"
-    log_info "  - Branch: $(git branch --show-current)"
+    # Check if this is an empty repository (no commits)
+    if ! git rev-parse HEAD &>/dev/null; then
+        log_info "Empty repository detected - initializing with branch '${branch}'"
+        # Create initial branch (git init already done by clone)
+        git checkout -b "${branch}"
+        log_success "Initialized empty repository with branch '${branch}'"
+    else
+        # Repository has commits - check if target branch exists
+        local current_branch
+        current_branch=$(git branch --show-current)
+
+        if [[ "${current_branch}" != "${branch}" ]]; then
+            # Check if the target branch exists remotely
+            if git ls-remote --exit-code --heads origin "${branch}" &>/dev/null; then
+                log_info "Switching to existing branch '${branch}'"
+                git checkout "${branch}"
+            else
+                log_info "Branch '${branch}' doesn't exist - creating from '${current_branch}'"
+                git checkout -b "${branch}"
+            fi
+        fi
+
+        log_success "Repository cloned successfully"
+        log_info "Repository info:"
+        log_info "  - HEAD: $(git rev-parse --short HEAD)"
+        log_info "  - Branch: $(git branch --show-current)"
+    fi
 }
 
 # Check if there are changes to commit
@@ -118,6 +140,15 @@ has_changes() {
     return 1
 }
 
+# Check if there are unpushed commits
+has_unpushed_commits() {
+    local branch="${BRANCH:-main}"
+    # Count commits that are ahead of origin
+    local ahead_count
+    ahead_count=$(git rev-list --count origin/${branch}..HEAD 2>/dev/null || echo "0")
+    [[ "${ahead_count}" -gt 0 ]]
+}
+
 # Commit and push changes after successful agent run
 commit_and_push() {
     local story_id="${STORY_ID:-unknown}"
@@ -126,34 +157,41 @@ commit_and_push() {
 
     log_info "Checking for changes to commit..."
 
-    if ! has_changes; then
-        log_info "No changes to commit"
-        echo "[OTTO_COMMIT_RESULT] NO_CHANGES"
-        return 0
-    fi
+    # First, commit any uncommitted changes
+    if has_changes; then
+        log_info "Changes detected, staging all files..."
+        git add -A
 
-    log_info "Changes detected, staging all files..."
-    git add -A
-
-    # Generate commit message in conventional format
-    local commit_message="feat(${story_id}): ${story_title}
+        # Generate commit message in conventional format
+        local commit_message="feat(${story_id}): ${story_title}
 
 Automated commit by Otto Agent.
 
 Story: ${story_id}
 Run ID: ${RUN_ID}"
 
-    log_info "Creating commit for story ${story_id}..."
-    if ! git commit -m "${commit_message}" 2>&1; then
-        log_error "Failed to create commit"
-        echo "[OTTO_COMMIT_RESULT] COMMIT_FAILED"
-        return 1
+        log_info "Creating commit for story ${story_id}..."
+        if ! git commit -m "${commit_message}" 2>&1; then
+            log_error "Failed to create commit"
+            echo "[OTTO_COMMIT_RESULT] COMMIT_FAILED"
+            return 1
+        fi
+        log_success "Created new commit"
+    else
+        log_info "No uncommitted changes"
     fi
 
-    # Get the commit SHA
+    # Check if there are any commits to push (either new or from Claude's work)
+    if ! has_unpushed_commits; then
+        log_info "No commits to push"
+        echo "[OTTO_COMMIT_RESULT] NO_CHANGES"
+        return 0
+    fi
+
+    # Get the commit SHA we're about to push
     local commit_sha
     commit_sha=$(git rev-parse HEAD)
-    log_success "Created commit: ${commit_sha}"
+    log_info "Latest commit: ${commit_sha}"
 
     log_info "Pushing to origin/${branch}..."
     if ! git push origin "${branch}" 2>&1; then
@@ -192,19 +230,14 @@ run_claude() {
     log_info "Project ID: ${PROJECT_ID:-N/A}"
     log_info "Story ID: ${STORY_ID:-N/A}"
 
-    # Write prompt to a temp file (avoids shell escaping issues)
-    local prompt_file="/tmp/prompt-${RUN_ID}.txt"
-    echo "${PROMPT}" > "${prompt_file}"
-
-    # Run Claude with the prompt
-    # Claude Code CLI reads from stdin or uses --prompt flag
+    # Run Claude with the prompt via stdin
+    # Claude Code CLI reads from argument or stdin with --print mode
+    # --dangerously-skip-permissions allows autonomous operation
     # Output goes to stdout/stderr for capture
     if command -v claude &> /dev/null; then
-        log_info "Running: claude --print --prompt-file ${prompt_file}"
-        claude --print --prompt-file "${prompt_file}" 2>&1
+        log_info "Running: claude --print --dangerously-skip-permissions"
+        echo "${PROMPT}" | claude --print --dangerously-skip-permissions 2>&1
         local exit_code=$?
-
-        rm -f "${prompt_file}"
 
         if [[ ${exit_code} -eq 0 ]]; then
             log_success "Claude agent completed successfully"

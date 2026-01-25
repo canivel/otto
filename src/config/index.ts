@@ -31,6 +31,9 @@ export interface Config {
   k8s: K8sConfig;
   stripe: StripeConfig;
   s3: S3Config;
+  // LLM API Keys
+  anthropicApiKey: string | undefined;
+  openaiApiKey: string | undefined;
 }
 
 function getEnvVar(key: string, defaultValue?: string): string {
@@ -86,6 +89,9 @@ export function loadConfig(): Config {
       accessKeyId: getOptionalEnvVar('AWS_ACCESS_KEY_ID'),
       secretAccessKey: getOptionalEnvVar('AWS_SECRET_ACCESS_KEY'),
     },
+    // LLM API Keys
+    anthropicApiKey: getOptionalEnvVar('ANTHROPIC_API_KEY'),
+    openaiApiKey: getOptionalEnvVar('OPENAI_API_KEY'),
   };
 }
 

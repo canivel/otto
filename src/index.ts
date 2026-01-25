@@ -31,8 +31,28 @@ import { filesRouter } from './routes/files.js';
 import { auditLogRouter } from './routes/auditLog.js';
 import { docsRouter } from './routes/docs.js';
 import { artifactsRouter } from './routes/artifacts.js';
+import { agentsRouter } from './routes/agents.js';
+import { agentContextRouter } from './routes/agentContext.js';
+import { projectAgentsRouter } from './routes/projectAgents.js';
+import {
+  evaluationsRouter,
+  projectEvaluationsRouter,
+  runEvaluationsRouter,
+} from './routes/evaluations.js';
+import { systemHealthRouter, runHealthRouter } from './routes/systemHealth.js';
+import orchestrationRouter from './routes/orchestration.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
+import { createRunWorker, stopRunWorker } from './workers/index.js';
+import { createEvaluationWorker, stopEvaluationWorker } from './workers/evaluationWorker.js';
+import { runHealthCheck } from './services/healthMonitorService.js';
+import { startOrchestrator, stopOrchestrator } from './services/orchestratorService.js';
 import { logger } from './utils/logger.js';
+
+// Health check scheduler interval (null when not running)
+let healthCheckInterval: NodeJS.Timeout | null = null;
+
+// Health check interval in milliseconds (60 seconds)
+const HEALTH_CHECK_INTERVAL_MS = 60 * 1000;
 
 const app = express();
 const PORT = process.env['PORT'] ?? 3000;
@@ -114,6 +134,29 @@ app.use('/api/projects/:projectId/artifacts', apiRateLimiter, artifactsRouter);
 // API keys routes
 app.use('/api/api-keys', apiRateLimiter, apiKeysRouter);
 
+// Agent pool routes (org-level)
+app.use('/api/orgs/:orgId/agents', apiRateLimiter, agentsRouter);
+
+// Agent context routes (org-level)
+app.use('/api/orgs/:orgId/context', apiRateLimiter, agentContextRouter);
+
+// Project agent assignment routes
+app.use('/api/projects/:projectId/agents', apiRateLimiter, projectAgentsRouter);
+
+// Evaluation routes
+app.use('/api/projects/:projectId', apiRateLimiter, projectEvaluationsRouter);
+app.use('/api/runs/:runId', apiRateLimiter, runEvaluationsRouter);
+app.use('/api/evaluations', apiRateLimiter, evaluationsRouter);
+
+// System health monitoring routes (admin only)
+app.use('/api/health/system', apiRateLimiter, systemHealthRouter);
+
+// Run health endpoints (heartbeat, activity)
+app.use('/api/projects/:projectId/runs/:runId', apiRateLimiter, runHealthRouter);
+
+// Orchestration routes (autonomous agent management)
+app.use('/api/orchestration', apiRateLimiter, orchestrationRouter);
+
 // 404 handler for unmatched routes (must be after all routes)
 app.use(notFoundHandler);
 
@@ -127,6 +170,50 @@ export async function startServer(): Promise<HttpServer> {
   // Initialize WebSocket server attached to HTTP server
   initWebSocketServer(httpServer);
 
+  // Start the run worker to process queued jobs
+  createRunWorker();
+  logger.info('Run worker started');
+
+  // Start the evaluation worker to process PM evaluations
+  createEvaluationWorker();
+  logger.info('Evaluation worker started');
+
+  // Start the health check scheduler (runs every 60 seconds)
+  healthCheckInterval = setInterval(() => {
+    void (async () => {
+      try {
+        const result = await runHealthCheck();
+        if (result.stuckRunsDetected > 0) {
+          logger.info('Health check completed', {
+            stuckRunsDetected: result.stuckRunsDetected,
+            recoveriesAttempted: result.recoveriesAttempted,
+            recoveriesSucceeded: result.recoveriesSucceeded,
+          });
+        }
+      } catch (error) {
+        logger.error('Health check failed', {
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    })();
+  }, HEALTH_CHECK_INTERVAL_MS);
+  logger.info('Health check scheduler started (interval: 60s)');
+
+  // Start the orchestrator for autonomous agent management
+  // This enables 24/7 continuous work picking without manual intervention
+  try {
+    await startOrchestrator({
+      pollIntervalMs: 5000, // Check for work every 5 seconds
+      maxConcurrentProjects: 10, // Process up to 10 projects at once
+      autoStart: true,
+    });
+    logger.info('Orchestrator started (autonomous mode enabled)');
+  } catch (error) {
+    logger.error('Failed to start orchestrator', {
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+
   httpServer.listen(PORT, () => {
     logger.info(`Server running on port ${PORT}`);
     logger.info(`WebSocket server available at ws://localhost:${PORT}/ws`);
@@ -136,9 +223,20 @@ export async function startServer(): Promise<HttpServer> {
   return httpServer;
 }
 
-export function stopServer(): void {
+export async function stopServer(): Promise<void> {
+  // Stop health check scheduler
+  if (healthCheckInterval) {
+    clearInterval(healthCheckInterval);
+    healthCheckInterval = null;
+  }
+
+  // Stop the orchestrator
+  await stopOrchestrator();
+
   closeWebSocketServer();
   closeRateLimiterRedis();
+  await stopRunWorker();
+  await stopEvaluationWorker();
   httpServer.close();
 }
 
