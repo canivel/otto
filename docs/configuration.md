@@ -135,11 +135,10 @@ K8S_IMAGE_PULL_SECRET=                # Optional registry secret
 ### Agent-Specific Configuration
 
 ```bash
-# Claude
-CLAUDE_API_KEY=sk-ant-xxxx            # Optional, can use user's key
-CLAUDE_MODEL=claude-3-opus-20240229
+# Claude Code CLI - uses OAuth authentication, no API key needed
+# The CLI authenticates via `claude login` command
 
-# OpenAI
+# OpenAI (only needed if using OpenAI agent)
 OPENAI_API_KEY=sk-xxxx
 OPENAI_MODEL=gpt-4-turbo
 ```

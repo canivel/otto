@@ -59,13 +59,8 @@ validate_env() {
     fi
 
     # API key validation based on agent type
-    if [[ "${AGENT:-}" == "claude" ]]; then
-        if [[ -z "${ANTHROPIC_API_KEY:-}" ]]; then
-            log_error "ANTHROPIC_API_KEY is required when using Claude agent"
-            log_error "Please set the ANTHROPIC_API_KEY environment variable with your Anthropic API key"
-            exit 1
-        fi
-    elif [[ "${AGENT:-}" == "openai" || "${AGENT:-}" == "codex" ]]; then
+    # Note: Claude Code CLI uses OAuth authentication, not API keys
+    if [[ "${AGENT:-}" == "openai" || "${AGENT:-}" == "codex" ]]; then
         if [[ -z "${OPENAI_API_KEY:-}" ]]; then
             log_error "OPENAI_API_KEY is required when using OpenAI/Codex agent"
             log_error "Please set the OPENAI_API_KEY environment variable with your OpenAI API key"

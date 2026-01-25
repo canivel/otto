@@ -31,8 +31,7 @@ export interface Config {
   k8s: K8sConfig;
   stripe: StripeConfig;
   s3: S3Config;
-  // LLM API Keys
-  anthropicApiKey: string | undefined;
+  // LLM API Keys (OpenAI only - Claude Code CLI uses OAuth, not API keys)
   openaiApiKey: string | undefined;
 }
 
@@ -89,8 +88,7 @@ export function loadConfig(): Config {
       accessKeyId: getOptionalEnvVar('AWS_ACCESS_KEY_ID'),
       secretAccessKey: getOptionalEnvVar('AWS_SECRET_ACCESS_KEY'),
     },
-    // LLM API Keys
-    anthropicApiKey: getOptionalEnvVar('ANTHROPIC_API_KEY'),
+    // LLM API Keys (OpenAI only - Claude Code CLI uses OAuth, not API keys)
     openaiApiKey: getOptionalEnvVar('OPENAI_API_KEY'),
   };
 }

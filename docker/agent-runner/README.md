@@ -45,8 +45,9 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 ### Test Claude CLI
 
 ```bash
+# Note: Claude Code CLI uses OAuth authentication
+# The container must have Claude CLI pre-authenticated
 docker run --rm \
-  -e ANTHROPIC_API_KEY=your-api-key \
   -e RUN_ID=test-001 \
   -e AGENT=claude \
   -e REPO_URL=https://github.com/example/repo \
@@ -99,8 +100,9 @@ docker run --rm otto-agent-runner:latest git --version
 
 | Variable | Required For | Description |
 |----------|--------------|-------------|
-| `ANTHROPIC_API_KEY` | Claude | Anthropic API key for Claude |
 | `OPENAI_API_KEY` | OpenAI/Codex | OpenAI API key |
+
+> **Note**: Claude Code CLI uses OAuth authentication, not API keys. The CLI must be pre-authenticated via `claude login`.
 
 ### Optional Variables
 
@@ -144,11 +146,8 @@ spec:
     - name: agent-runner
       image: otto-agent-runner:latest
       env:
-        - name: ANTHROPIC_API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: agent-secrets
-              key: anthropic-api-key
+        # Note: Claude Code CLI uses OAuth, not API keys
+        # For OpenAI agent, add OPENAI_API_KEY from secret
         - name: RUN_ID
           value: "example-run-001"
         - name: AGENT
@@ -179,10 +178,12 @@ spec:
 
 If you see:
 ```
-[ERROR] ANTHROPIC_API_KEY is required when using Claude agent
+[ERROR] OPENAI_API_KEY is required when using OpenAI/Codex agent
 ```
 
-Ensure the appropriate API key environment variable is set for your agent type.
+Ensure the OPENAI_API_KEY environment variable is set when using the OpenAI agent.
+
+> **Note**: Claude Code CLI uses OAuth authentication, not API keys.
 
 ### Clone Failed
 

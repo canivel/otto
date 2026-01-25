@@ -111,8 +111,7 @@ USER agent
 WORKDIR /workspace
 
 # Environment variables that should be provided at runtime:
-# - ANTHROPIC_API_KEY: API key for Claude
-# - OPENAI_API_KEY: API key for OpenAI/Codex
+# - OPENAI_API_KEY: API key for OpenAI/Codex (only needed for OpenAI agent)
 # - RUN_ID: Unique identifier for this run
 # - PROJECT_ID: Project being worked on
 # - STORY_ID: Story being implemented (optional)
@@ -120,6 +119,7 @@ WORKDIR /workspace
 # - REPO_URL: Git repository URL to clone
 # - BRANCH: Branch to checkout
 # - PROMPT: The prompt/instructions for the agent
+# Note: Claude Code CLI uses OAuth authentication, not API keys
 
 # Set default agent
 ENV AGENT=claude

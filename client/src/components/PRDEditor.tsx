@@ -850,7 +850,7 @@ export function PRDEditor({ projectId, isGeneratingPrd = false, onPrdGenerated, 
             The PRD generation timed out. This usually happens when:
           </p>
           <ul className="mt-2 text-sm text-muted-foreground text-left list-disc list-inside space-y-1">
-            <li>The ANTHROPIC_API_KEY is not configured on the server</li>
+            <li>Claude Code CLI authentication has expired</li>
             <li>The Claude API is experiencing issues</li>
             <li>The request took longer than expected</li>
           </ul>

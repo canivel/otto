@@ -728,12 +728,8 @@ async function processRunJob(
     // Build environment variables for the pod
     const podEnvVars: Record<string, string> = {};
 
-    // Pass Anthropic API key for Claude agent
-    if (agent === 'claude' && config.anthropicApiKey) {
-      podEnvVars['ANTHROPIC_API_KEY'] = config.anthropicApiKey;
-    }
-
     // Pass OpenAI API key for OpenAI agent
+    // Note: Claude Code CLI uses OAuth authentication, not API keys
     if ((agent === 'openai' || agent === 'codex') && config.openaiApiKey) {
       podEnvVars['OPENAI_API_KEY'] = config.openaiApiKey;
     }
