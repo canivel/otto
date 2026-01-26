@@ -319,6 +319,8 @@ async function handlePodCompletion(
         durationMs,
         errorMessage: gitError,
       });
+      // Decrement active run count on failure so orchestrator can pick up new work
+      await decrementActiveRunCount(projectId);
       return { runId, status: 'failed', errorMessage: gitError, durationMs };
     }
 
