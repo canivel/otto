@@ -261,21 +261,32 @@ function OverviewTab({
     : null
 
   // Build activity feed from runs
-  const recentActivity = runs.slice(0, 5).map((run) => ({
-    id: run.id,
-    type: run.status === 'success' ? 'run_completed' : run.status === 'failed' ? 'run_failed' : 'run_started',
-    description:
-      run.status === 'success'
-        ? `Run completed successfully`
-        : run.status === 'failed'
-          ? `Run failed: ${run.errorMessage || 'Unknown error'}`
-          : run.status === 'running'
-            ? 'Run in progress'
-            : 'Run pending',
-    storyId: run.storyId,
-    timestamp: run.completedAt || run.startedAt || run.createdAt,
-    status: run.status,
-  }))
+  const recentActivity = runs.slice(0, 5).map((run) => {
+    // Truncate long error messages for display
+    const truncateError = (msg: string | null, maxLen = 80) => {
+      if (!msg) return 'Unknown error'
+      // Extract just the first line or main message
+      const firstLine = msg.split('\n')[0] || msg
+      if (firstLine.length <= maxLen) return firstLine
+      return firstLine.slice(0, maxLen) + '...'
+    }
+
+    return {
+      id: run.id,
+      type: run.status === 'success' ? 'run_completed' : run.status === 'failed' ? 'run_failed' : 'run_started',
+      description:
+        run.status === 'success'
+          ? `Run completed successfully`
+          : run.status === 'failed'
+            ? `Run failed: ${truncateError(run.errorMessage)}`
+            : run.status === 'running'
+              ? 'Run in progress'
+              : 'Run pending',
+      storyId: run.storyId,
+      timestamp: run.completedAt || run.startedAt || run.createdAt,
+      status: run.status,
+    }
+  })
 
   return (
     <div className="space-y-6">

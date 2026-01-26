@@ -417,10 +417,28 @@ export async function createRunPod(
 
     return podName;
   } catch (error) {
-    const err = error as Error & { response?: { statusCode?: number; body?: { message?: string } } };
+    // K8s client may throw HttpError with different formats
+    const err = error as Error & {
+      response?: { statusCode?: number; body?: { message?: string; code?: number; reason?: string } };
+      statusCode?: number;
+      body?: { message?: string; code?: number; reason?: string } | string;
+    };
+
+    // Try multiple ways to detect 409 Conflict
+    const statusCode = err.response?.statusCode ?? err.statusCode;
+    const bodyCode = typeof err.body === 'object' ? err.body?.code : undefined;
+    const bodyReason = typeof err.body === 'object' ? err.body?.reason : undefined;
+    const bodyStr = typeof err.body === 'string' ? err.body : '';
+
+    const is409 =
+      statusCode === 409 ||
+      bodyCode === 409 ||
+      bodyReason === 'AlreadyExists' ||
+      bodyStr.includes('"code":409') ||
+      bodyStr.includes('AlreadyExists');
 
     // Handle 409 Conflict - pod already exists
-    if (err.response?.statusCode === 409) {
+    if (is409) {
       console.log(`[K8sService] Pod ${podName} already exists, checking status...`);
 
       // Check if the existing pod is in a terminal state
@@ -450,7 +468,10 @@ export async function createRunPod(
       }
     }
 
-    const message = err.response?.body?.message ?? err.message;
+    const message =
+      err.response?.body?.message ??
+      (typeof err.body === 'object' ? err.body?.message : undefined) ??
+      err.message;
     throw new Error(`Failed to create pod: ${message}`);
   }
 }
