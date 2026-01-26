@@ -102,10 +102,23 @@ export class OttoWebSocketServer {
   private static readonly CLEANUP_INTERVAL = 60000; // 60 seconds
 
   constructor(server: HttpServer) {
-    this.wss = new WebSocketServer({ server, path: '/ws' });
+    // Use noServer mode to handle upgrades manually and avoid conflicts with other WS servers
+    this.wss = new WebSocketServer({ noServer: true });
     this.setupConnectionHandler();
     this.startHeartbeat();
     this.startCleanup();
+
+    // Handle upgrade requests for /ws path
+    server.on('upgrade', (request, socket, head) => {
+      const pathname = new URL(request.url || '', `http://${request.headers.host}`).pathname;
+
+      if (pathname === '/ws') {
+        this.wss.handleUpgrade(request, socket, head, (ws) => {
+          this.wss.emit('connection', ws, request);
+        });
+      }
+      // Other paths handled by other WebSocket servers
+    });
   }
 
   /**

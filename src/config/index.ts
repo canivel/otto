@@ -33,6 +33,8 @@ export interface Config {
   s3: S3Config;
   // LLM API Keys (OpenAI only - Claude Code CLI uses OAuth, not API keys)
   openaiApiKey: string | undefined;
+  // Claude credentials file path (OAuth credentials for Claude Code CLI)
+  claudeCredentialsFile: string | undefined;
 }
 
 function getEnvVar(key: string, defaultValue?: string): string {
@@ -90,6 +92,8 @@ export function loadConfig(): Config {
     },
     // LLM API Keys (OpenAI only - Claude Code CLI uses OAuth, not API keys)
     openaiApiKey: getOptionalEnvVar('OPENAI_API_KEY'),
+    // Claude credentials file path (defaults to ~/.claude/.credentials.json)
+    claudeCredentialsFile: getOptionalEnvVar('CLAUDE_CREDENTIALS_FILE'),
   };
 }
 

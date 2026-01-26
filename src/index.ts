@@ -41,6 +41,7 @@ import {
 } from './routes/evaluations.js';
 import { systemHealthRouter, runHealthRouter } from './routes/systemHealth.js';
 import orchestrationRouter from './routes/orchestration.js';
+import { claudeAuthRouter } from './routes/claudeAuth.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { createRunWorker, stopRunWorker } from './workers/index.js';
 import { createEvaluationWorker, stopEvaluationWorker } from './workers/evaluationWorker.js';
@@ -156,6 +157,9 @@ app.use('/api/projects/:projectId/runs/:runId', apiRateLimiter, runHealthRouter)
 
 // Orchestration routes (autonomous agent management)
 app.use('/api/orchestration', apiRateLimiter, orchestrationRouter);
+
+// Claude authentication routes (for SaaS users to authenticate Claude CLI)
+app.use('/api/claude-auth', apiRateLimiter, claudeAuthRouter);
 
 // 404 handler for unmatched routes (must be after all routes)
 app.use(notFoundHandler);

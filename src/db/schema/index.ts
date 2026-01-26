@@ -26,3 +26,4 @@ export * from './deviceCodes.js';
 export * from './systemHealthEvents.js';
 export * from './projectOrchestration.js';
 export * from './agentWorkAssignments.js';
+export * from './claudeCredentials.js';

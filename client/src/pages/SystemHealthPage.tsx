@@ -27,7 +27,6 @@ import {
   Play,
   Zap,
   Server,
-  ArrowRight,
   AlertCircle,
 } from 'lucide-react'
 import {

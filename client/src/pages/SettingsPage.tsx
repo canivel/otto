@@ -56,7 +56,9 @@ import {
   Moon,
   Bell,
   User,
+  Terminal,
 } from 'lucide-react'
+import { ClaudeAuthTab } from '../components/ClaudeAuthTab'
 
 // Types
 interface ApiKey {
@@ -708,6 +710,10 @@ export function SettingsPage() {
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="api-keys">API Keys</TabsTrigger>
+          <TabsTrigger value="claude-auth">
+            <Terminal className="h-4 w-4 mr-1" />
+            Claude Auth
+          </TabsTrigger>
           <TabsTrigger value="preferences">Preferences</TabsTrigger>
         </TabsList>
 
@@ -717,6 +723,10 @@ export function SettingsPage() {
 
         <TabsContent value="api-keys">
           <ApiKeysTab />
+        </TabsContent>
+
+        <TabsContent value="claude-auth">
+          <ClaudeAuthTab />
         </TabsContent>
 
         <TabsContent value="preferences">

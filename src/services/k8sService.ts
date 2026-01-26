@@ -6,6 +6,10 @@
 import * as k8s from '@kubernetes/client-node';
 import { Readable } from 'stream';
 import { config } from '../config/index.js';
+import {
+  getClaudeCredentialsJson,
+  markCredentialsUsed,
+} from './claudeAuthService.js';
 
 /**
  * Pod status type
@@ -138,6 +142,104 @@ export function getOrgNamespace(orgId: string): string {
 }
 
 /**
+ * Claude credentials secret name
+ */
+const CLAUDE_CREDENTIALS_SECRET = 'claude-credentials';
+
+/**
+ * Ensure Claude credentials secret exists in namespace
+ * This mounts the OAuth credentials needed for Claude Code CLI
+ *
+ * @param namespace - K8s namespace
+ * @param credentials - Claude credentials JSON string
+ */
+export async function ensureClaudeCredentialsSecret(
+  namespace: string,
+  credentials: string
+): Promise<void> {
+  const api = getCoreApi();
+  const secretName = CLAUDE_CREDENTIALS_SECRET;
+
+  const secretBody: k8s.V1Secret = {
+    metadata: {
+      name: secretName,
+      namespace,
+      labels: {
+        'ottoagent.dev/managed-by': 'otto-agent',
+        'ottoagent.dev/component': 'claude-credentials',
+      },
+    },
+    type: 'Opaque',
+    stringData: {
+      '.credentials.json': credentials,
+    },
+  };
+
+  try {
+    // Try to get existing secret
+    await api.readNamespacedSecret({ name: secretName, namespace });
+    // Secret exists, update it
+    await api.replaceNamespacedSecret({
+      name: secretName,
+      namespace,
+      body: secretBody,
+    });
+  } catch (error) {
+    const k8sError = error as { response?: { statusCode: number } };
+    if (k8sError.response?.statusCode === 404) {
+      // Create new secret
+      await api.createNamespacedSecret({
+        namespace,
+        body: secretBody,
+      });
+    } else {
+      throw error;
+    }
+  }
+}
+
+/**
+ * Check if Claude credentials secret exists in namespace
+ */
+export async function hasClaudeCredentialsSecret(namespace: string): Promise<boolean> {
+  const api = getCoreApi();
+  try {
+    await api.readNamespacedSecret({ name: CLAUDE_CREDENTIALS_SECRET, namespace });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ensure Claude credentials secret exists using database credentials
+ * This is the SaaS-friendly version that reads from the database
+ *
+ * @param namespace - K8s namespace
+ * @param orgId - Organization ID to lookup credentials
+ * @throws Error if no credentials found for organization
+ */
+export async function ensureClaudeCredentialsSecretFromDb(
+  namespace: string,
+  orgId: string
+): Promise<void> {
+  // Get credentials from database
+  const credentialsJson = await getClaudeCredentialsJson(orgId);
+  if (!credentialsJson) {
+    throw new Error(
+      'Claude credentials not configured for this organization. ' +
+      'Please authenticate in Settings → Claude Auth.'
+    );
+  }
+
+  // Create/update the K8s secret
+  await ensureClaudeCredentialsSecret(namespace, credentialsJson);
+
+  // Mark credentials as used
+  await markCredentialsUsed(orgId);
+}
+
+/**
  * Ensure namespace exists for an organization
  * Creates the namespace if it doesn't exist
  *
@@ -267,6 +369,14 @@ export async function createRunPod(
               name: 'workspace',
               mountPath: '/workspace',
             },
+            // Mount Claude credentials file for CLI authentication
+            // Uses subPath to mount only the credentials file, allowing CLI to create other files
+            {
+              name: 'claude-credentials',
+              mountPath: '/home/agent/.claude/.credentials.json',
+              subPath: '.credentials.json',
+              readOnly: true,
+            },
           ],
           workingDir: '/workspace',
         },
@@ -276,6 +386,15 @@ export async function createRunPod(
           name: 'workspace',
           emptyDir: {
             sizeLimit: '10Gi',
+          },
+        },
+        // Claude credentials secret volume
+        // Contains .credentials.json with OAuth tokens
+        {
+          name: 'claude-credentials',
+          secret: {
+            secretName: CLAUDE_CREDENTIALS_SECRET,
+            optional: true, // Don't fail if secret doesn't exist (for OpenAI agent)
           },
         },
       ],

@@ -1,0 +1,301 @@
+/**
+ * Claude Authentication Service
+ * Handles encrypted storage and retrieval of Claude Code CLI OAuth credentials
+ */
+
+import crypto from 'crypto';
+import { getDb } from '../db/index.js';
+import { claudeCredentials } from '../db/schema/index.js';
+import { eq } from 'drizzle-orm';
+
+/**
+ * Structure of Claude OAuth credentials
+ */
+export interface ClaudeOAuthCredentials {
+  claudeAiOauth?: {
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: number;
+  };
+}
+
+/**
+ * Status returned for UI display
+ */
+export interface ClaudeCredentialStatus {
+  connected: boolean;
+  connectedBy?: string;
+  connectedAt?: Date;
+  expiresAt?: Date;
+  lastUsedAt?: Date;
+}
+
+/**
+ * Get the encryption key from environment
+ * Must be a 32-byte hex string (64 characters)
+ */
+function getEncryptionKey(): Buffer {
+  const key = process.env.CLAUDE_CREDENTIAL_ENCRYPTION_KEY;
+  if (!key) {
+    throw new Error('CLAUDE_CREDENTIAL_ENCRYPTION_KEY environment variable is not set');
+  }
+  if (key.length !== 64) {
+    throw new Error('CLAUDE_CREDENTIAL_ENCRYPTION_KEY must be a 64-character hex string (32 bytes)');
+  }
+  return Buffer.from(key, 'hex');
+}
+
+/**
+ * Encrypt credentials using AES-256-GCM
+ */
+export function encryptCredentials(credentials: ClaudeOAuthCredentials): {
+  encrypted: string;
+  iv: string;
+  tag: string;
+} {
+  const key = getEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+
+  const json = JSON.stringify(credentials);
+  let encrypted = cipher.update(json, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+
+  return {
+    encrypted,
+    iv: iv.toString('hex'),
+    tag: cipher.getAuthTag().toString('hex'),
+  };
+}
+
+/**
+ * Decrypt credentials from storage
+ */
+export function decryptCredentials(
+  encrypted: string,
+  iv: string,
+  tag: string
+): ClaudeOAuthCredentials {
+  const key = getEncryptionKey();
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    key,
+    Buffer.from(iv, 'hex')
+  );
+  decipher.setAuthTag(Buffer.from(tag, 'hex'));
+
+  let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+  decrypted += decipher.final('utf8');
+
+  return JSON.parse(decrypted);
+}
+
+/**
+ * Store Claude credentials for an organization
+ * Replaces any existing credentials
+ */
+export async function storeClaudeCredentials(
+  orgId: string,
+  userId: string,
+  credentials: ClaudeOAuthCredentials
+): Promise<void> {
+  const db = getDb();
+  const { encrypted, iv, tag } = encryptCredentials(credentials);
+
+  // Calculate expiration from OAuth token
+  // The expiresAt from Claude CLI is already in milliseconds
+  const expiresAt = credentials.claudeAiOauth?.expiresAt
+    ? new Date(credentials.claudeAiOauth.expiresAt)
+    : null;
+
+  // Upsert: insert or update existing
+  await db
+    .insert(claudeCredentials)
+    .values({
+      orgId,
+      userId,
+      encryptedCredentials: encrypted,
+      encryptionIv: iv,
+      encryptionTag: tag,
+      status: 'active',
+      expiresAt,
+      lastRefreshedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: claudeCredentials.orgId,
+      set: {
+        userId,
+        encryptedCredentials: encrypted,
+        encryptionIv: iv,
+        encryptionTag: tag,
+        status: 'active',
+        expiresAt,
+        lastRefreshedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+}
+
+/**
+ * Get decrypted Claude credentials for an organization
+ * Returns null if no credentials exist or they are revoked
+ */
+export async function getClaudeCredentials(
+  orgId: string
+): Promise<ClaudeOAuthCredentials | null> {
+  const db = getDb();
+
+  const result = await db
+    .select()
+    .from(claudeCredentials)
+    .where(eq(claudeCredentials.orgId, orgId))
+    .limit(1);
+
+  const cred = result[0];
+  if (!cred) {
+    return null;
+  }
+
+  // Check if revoked
+  if (cred.status === 'revoked') {
+    return null;
+  }
+
+  try {
+    return decryptCredentials(
+      cred.encryptedCredentials,
+      cred.encryptionIv,
+      cred.encryptionTag
+    );
+  } catch (error) {
+    console.error('[ClaudeAuthService] Failed to decrypt credentials:', error);
+    return null;
+  }
+}
+
+/**
+ * Check if an organization has valid Claude credentials
+ */
+export async function hasValidClaudeCredentials(orgId: string): Promise<boolean> {
+  const db = getDb();
+
+  const result = await db
+    .select({
+      status: claudeCredentials.status,
+      expiresAt: claudeCredentials.expiresAt,
+    })
+    .from(claudeCredentials)
+    .where(eq(claudeCredentials.orgId, orgId))
+    .limit(1);
+
+  const cred = result[0];
+  if (!cred) {
+    return false;
+  }
+
+  // Check status
+  if (cred.status !== 'active') {
+    return false;
+  }
+
+  // Check expiration (with 5 minute buffer)
+  if (cred.expiresAt) {
+    const now = new Date();
+    const bufferMs = 5 * 60 * 1000; // 5 minutes
+    if (cred.expiresAt.getTime() - bufferMs < now.getTime()) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Revoke Claude credentials for an organization
+ */
+export async function revokeClaudeCredentials(orgId: string): Promise<void> {
+  const db = getDb();
+
+  await db
+    .update(claudeCredentials)
+    .set({
+      status: 'revoked',
+      updatedAt: new Date(),
+    })
+    .where(eq(claudeCredentials.orgId, orgId));
+}
+
+/**
+ * Mark credentials as used (updates last_used_at timestamp)
+ */
+export async function markCredentialsUsed(orgId: string): Promise<void> {
+  const db = getDb();
+
+  await db
+    .update(claudeCredentials)
+    .set({
+      lastUsedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(claudeCredentials.orgId, orgId));
+}
+
+/**
+ * Get credential status for UI display
+ */
+export async function getClaudeCredentialStatus(
+  orgId: string
+): Promise<ClaudeCredentialStatus> {
+  const db = getDb();
+
+  const result = await db
+    .select({
+      status: claudeCredentials.status,
+      userId: claudeCredentials.userId,
+      createdAt: claudeCredentials.createdAt,
+      expiresAt: claudeCredentials.expiresAt,
+      lastUsedAt: claudeCredentials.lastUsedAt,
+    })
+    .from(claudeCredentials)
+    .where(eq(claudeCredentials.orgId, orgId))
+    .limit(1);
+
+  const cred = result[0];
+  if (!cred) {
+    return { connected: false };
+  }
+
+  // Get user name (we'll need to join with users table)
+  // For now, return the user ID as a placeholder
+  // TODO: Join with users table to get name
+
+  const status: ClaudeCredentialStatus = {
+    connected: cred.status === 'active',
+    connectedBy: cred.userId,
+    connectedAt: cred.createdAt,
+  };
+
+  if (cred.expiresAt) {
+    status.expiresAt = cred.expiresAt;
+  }
+  if (cred.lastUsedAt) {
+    status.lastUsedAt = cred.lastUsedAt;
+  }
+
+  return status;
+}
+
+/**
+ * Get the raw credentials JSON string for K8s secret creation
+ * This is used when mounting credentials into agent pods
+ */
+export async function getClaudeCredentialsJson(orgId: string): Promise<string | null> {
+  const credentials = await getClaudeCredentials(orgId);
+  if (!credentials) {
+    return null;
+  }
+  return JSON.stringify(credentials);
+}
+

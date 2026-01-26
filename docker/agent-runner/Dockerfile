@@ -72,8 +72,10 @@ RUN groupadd -g 1001 agent && \
 ENV NPM_CONFIG_PREFIX=/home/agent/.npm-global
 ENV PATH=$NPM_CONFIG_PREFIX/bin:$PATH
 
-# Create the global npm directory
+# Create the global npm directory and Claude config directory
+# The .claude directory is needed for CLI to store credentials and runtime data
 RUN mkdir -p /home/agent/.npm-global && \
+    mkdir -p /home/agent/.claude && \
     chown -R agent:agent /home/agent
 
 # Switch to agent user for package installations

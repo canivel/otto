@@ -23,8 +23,10 @@ import {
   getOrgNamespace,
   getPodStatus,
   streamPodLogs,
+  ensureClaudeCredentialsSecretFromDb,
   type PodInfo,
 } from '../services/k8sService.js';
+import { hasValidClaudeCredentials } from '../services/claudeAuthService.js';
 import {
   generatePrompt,
   storePromptInRunMetadata,
@@ -44,6 +46,7 @@ import { recordAndReportUsage } from '../services/usageService.js';
 import { uploadRunArtifacts } from '../services/storageService.js';
 import { enqueueEvaluationJob } from '../queues/evaluationQueue.js';
 import { getProjectPmAgent } from '../services/projectAgentService.js';
+import { decrementActiveRunCount } from '../services/orchestratorService.js';
 
 /**
  * Worker instance singleton
@@ -301,6 +304,8 @@ async function handlePodCompletion(
       durationMs,
       errorMessage: 'Pod not found - may have been deleted',
     });
+    // Decrement active run count on failure so orchestrator can pick up new work
+    await decrementActiveRunCount(projectId);
     return { runId, status: 'failed', errorMessage: 'Pod not found', durationMs };
   }
 
@@ -487,6 +492,9 @@ async function handlePodCompletion(
     // Usage tracking failure should not affect the result
     console.warn(`[RunWorker] Failed to record partial usage for run ${runId}:`, usageError);
   }
+
+  // Decrement active run count on failure so orchestrator can pick up new work
+  await decrementActiveRunCount(projectId);
 
   return { runId, status: 'failed', errorMessage, durationMs };
 }
@@ -732,6 +740,40 @@ async function processRunJob(
     // Note: Claude Code CLI uses OAuth authentication, not API keys
     if ((agent === 'openai' || agent === 'codex') && config.openaiApiKey) {
       podEnvVars['OPENAI_API_KEY'] = config.openaiApiKey;
+    }
+
+    // Ensure Claude credentials secret exists for Claude agent
+    // Uses database-stored credentials (SaaS-friendly approach)
+    if (agent === 'claude') {
+      try {
+        // First check if the org has valid credentials configured
+        const hasCredentials = await hasValidClaudeCredentials(project.orgId);
+        if (!hasCredentials) {
+          throw new Error(
+            'Claude credentials not configured for this organization. ' +
+            'Please authenticate in Settings → Claude Auth.'
+          );
+        }
+
+        // Create/update the K8s secret from database credentials
+        await ensureClaudeCredentialsSecretFromDb(namespace, project.orgId);
+        console.log(`[RunWorker] Claude credentials secret ensured in namespace ${namespace}`);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        console.error(`[RunWorker] Failed to setup Claude credentials:`, error);
+
+        // Fail the run with a clear error message
+        await updateRunStatus(runId, 'failed', {
+          completedAt: new Date(),
+          durationMs: Date.now() - startTime.getTime(),
+          errorMessage: `Claude authentication failed: ${errorMessage}`,
+        });
+
+        // Log the error
+        await addSystemLog(runId, `[error] Claude authentication failed: ${errorMessage}`);
+
+        throw new Error(`Claude credentials not available: ${errorMessage}`);
+      }
     }
 
     podName = await createRunPod({

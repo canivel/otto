@@ -1,0 +1,480 @@
+/**
+ * Claude Authentication Tab
+ * Allows users to authenticate Claude Code CLI through credential upload
+ *
+ * Flow:
+ * 1. User runs `claude login` on their local machine
+ * 2. Completes OAuth in browser
+ * 3. Copies credentials from ~/.claude/.credentials.json
+ * 4. Pastes credentials here to upload to Otto
+ */
+
+import { useState, useEffect, useCallback } from 'react'
+import { useOrgContext } from '../hooks/useOrgContext'
+import { api } from '../lib/api'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from './ui/card'
+import { Button } from './ui/button'
+import { Badge } from './ui/badge'
+import { Skeleton } from './ui/skeleton'
+import { Textarea } from './ui/textarea'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog'
+import {
+  Terminal,
+  CheckCircle,
+  XCircle,
+  AlertTriangle,
+  Trash2,
+  Upload,
+  Copy,
+  Play,
+  Loader2,
+} from 'lucide-react'
+
+// Types
+interface ClaudeCredentialStatus {
+  connected: boolean
+  connectedBy?: string
+  connectedAt?: string
+  expiresAt?: string
+  lastUsedAt?: string
+}
+
+// Loading skeleton
+function StatusSkeleton() {
+  return (
+    <div className="flex items-center justify-between">
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-5 w-48" />
+      </div>
+      <Skeleton className="h-9 w-40" />
+    </div>
+  )
+}
+
+// Format date for display
+function formatDate(dateString: string | undefined): string {
+  if (!dateString) return 'Unknown'
+  return new Date(dateString).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+// Code block with copy button
+function CodeBlock({ children, onCopy }: { children: string; onCopy?: () => void }) {
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(children)
+    setCopied(true)
+    onCopy?.()
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <div className="relative group">
+      <pre className="bg-muted rounded-md p-3 text-sm font-mono overflow-x-auto">
+        {children}
+      </pre>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"
+        onClick={handleCopy}
+      >
+        {copied ? <CheckCircle className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
+      </Button>
+    </div>
+  )
+}
+
+export function ClaudeAuthTab() {
+  const { orgId, hasOrg } = useOrgContext()
+
+  const [status, setStatus] = useState<ClaudeCredentialStatus | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Upload dialog state
+  const [showUploadDialog, setShowUploadDialog] = useState(false)
+  const [credentialsJson, setCredentialsJson] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+
+  // Revoke dialog state
+  const [showRevokeDialog, setShowRevokeDialog] = useState(false)
+  const [isRevoking, setIsRevoking] = useState(false)
+
+  // Test state
+  const [isTesting, setIsTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  // Fetch status
+  const fetchStatus = useCallback(async () => {
+    if (!orgId) return
+
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const data = await api.get<ClaudeCredentialStatus>('/api/claude-auth/status')
+      setStatus(data)
+    } catch (err) {
+      console.error('Failed to fetch Claude auth status:', err)
+      setError('Failed to load authentication status')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [orgId])
+
+  useEffect(() => {
+    fetchStatus()
+  }, [fetchStatus])
+
+  // Handle credential upload
+  const handleUpload = async () => {
+    setIsUploading(true)
+    setUploadError(null)
+
+    try {
+      // Validate JSON
+      let parsed
+      try {
+        parsed = JSON.parse(credentialsJson)
+      } catch {
+        throw new Error('Invalid JSON format. Please paste the exact contents of .credentials.json')
+      }
+
+      // Check for required structure
+      if (!parsed.claudeAiOauth?.accessToken) {
+        throw new Error('Invalid credentials format. Missing OAuth access token.')
+      }
+
+      await api.post('/api/claude-auth/upload', { credentials: parsed })
+
+      setShowUploadDialog(false)
+      setCredentialsJson('')
+      await fetchStatus()
+    } catch (err) {
+      console.error('Failed to upload credentials:', err)
+      setUploadError(err instanceof Error ? err.message : 'Failed to upload credentials')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  // Handle revoke
+  const handleRevoke = async () => {
+    setIsRevoking(true)
+    setError(null)
+
+    try {
+      await api.delete('/api/claude-auth')
+      setShowRevokeDialog(false)
+      await fetchStatus()
+    } catch (err) {
+      console.error('Failed to revoke credentials:', err)
+      setError('Failed to revoke credentials')
+    } finally {
+      setIsRevoking(false)
+    }
+  }
+
+  // Handle test - runs in isolated container
+  const handleTest = async () => {
+    setIsTesting(true)
+    setTestResult(null)
+
+    try {
+      const result = await api.post<{ success: boolean; message?: string; error?: string }>('/api/claude-auth/test', {})
+      if (result.success) {
+        setTestResult({ success: true, message: result.message || 'Connection successful!' })
+      } else {
+        setTestResult({ success: false, message: result.error || 'Test failed' })
+      }
+    } catch (err) {
+      console.error('Failed to test credentials:', err)
+      setTestResult({ success: false, message: 'Failed to test credentials' })
+    } finally {
+      setIsTesting(false)
+    }
+  }
+
+  if (!hasOrg) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-8">
+          <p className="text-muted-foreground">
+            Please select an organization to manage Claude authentication.
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Terminal className="h-5 w-5" />
+            Claude Authentication
+          </CardTitle>
+          <CardDescription>
+            Connect your Claude account to enable AI agent runs
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {error && (
+            <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-destructive">
+              {error}
+            </div>
+          )}
+
+          {/* Test result */}
+          {testResult && (
+            <div className={`rounded-lg border p-4 ${
+              testResult.success
+                ? 'border-green-500 bg-green-500/10 text-green-700 dark:text-green-400'
+                : 'border-destructive bg-destructive/10 text-destructive'
+            }`}>
+              <div className="flex items-start gap-2">
+                {testResult.success ? (
+                  <CheckCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                ) : (
+                  <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <p className="font-medium">{testResult.success ? 'Test Successful!' : 'Test Failed'}</p>
+                  <p className="text-sm mt-1 opacity-90">{testResult.message}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Status display */}
+          {isLoading ? (
+            <StatusSkeleton />
+          ) : (
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Connection Status</p>
+                <div className="flex items-center gap-2 mt-1">
+                  {status?.connected ? (
+                    <>
+                      <CheckCircle className="h-5 w-5 text-green-500" />
+                      <span className="font-medium">Connected</span>
+                      {status.connectedAt && (
+                        <Badge variant="secondary" className="text-xs">
+                          {formatDate(status.connectedAt)}
+                        </Badge>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-5 w-5 text-red-500" />
+                      <span className="font-medium">Not Connected</span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                {status?.connected && (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleTest}
+                      disabled={isTesting}
+                    >
+                      {isTesting ? (
+                        <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                      ) : (
+                        <Play className="h-4 w-4 mr-1" />
+                      )}
+                      {isTesting ? 'Testing...' : 'Test Connection'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowRevokeDialog(true)}
+                      className="text-destructive hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Revoke
+                    </Button>
+                  </>
+                )}
+                <Button
+                  onClick={() => setShowUploadDialog(true)}
+                  variant={status?.connected ? 'outline' : 'default'}
+                >
+                  <Upload className="h-4 w-4 mr-1" />
+                  {status?.connected ? 'Update Credentials' : 'Upload Credentials'}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Connection details */}
+          {status?.connected && (
+            <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <p className="text-muted-foreground">Last Used</p>
+                  <p className="font-medium">
+                    {status.lastUsedAt ? formatDate(status.lastUsedAt) : 'Never'}
+                  </p>
+                </div>
+                {status.expiresAt && (
+                  <div>
+                    <p className="text-muted-foreground">Expires</p>
+                    <p className="font-medium">{formatDate(status.expiresAt)}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Instructions */}
+          <div className="rounded-lg border bg-muted/50 p-4">
+            <div className="flex gap-2">
+              <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0 mt-0.5" />
+              <div className="text-sm space-y-3">
+                <p className="font-medium">How to Connect Claude</p>
+                <ol className="list-decimal list-inside space-y-2 text-muted-foreground">
+                  <li>
+                    Install Claude CLI on your local machine:
+                    <CodeBlock>npm install -g @anthropic-ai/claude-code</CodeBlock>
+                  </li>
+                  <li>
+                    Run the login command:
+                    <CodeBlock>claude login</CodeBlock>
+                  </li>
+                  <li>
+                    Complete the OAuth flow in your browser
+                  </li>
+                  <li>
+                    Copy the credentials file contents:
+                    <CodeBlock>cat ~/.claude/.credentials.json</CodeBlock>
+                    <p className="text-xs mt-1">
+                      On Windows: <code className="bg-muted px-1 rounded">type %USERPROFILE%\.claude\.credentials.json</code>
+                    </p>
+                  </li>
+                  <li>
+                    Click "Upload Credentials" above and paste the JSON
+                  </li>
+                </ol>
+                <p className="text-muted-foreground mt-2">
+                  Your credentials are encrypted and stored securely. Otto agents will use them
+                  to authenticate with Claude AI.
+                </p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Upload Dialog */}
+      <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Upload Claude Credentials</DialogTitle>
+            <DialogDescription>
+              Paste the contents of your <code>~/.claude/.credentials.json</code> file below.
+              These credentials will be encrypted and used by Otto agents.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {uploadError && (
+              <div className="rounded-lg border border-destructive bg-destructive/10 p-3 text-destructive text-sm">
+                {uploadError}
+              </div>
+            )}
+
+            <Textarea
+              placeholder='{"claudeAiOauth":{"accessToken":"...","refreshToken":"...","expiresAt":...}}'
+              value={credentialsJson}
+              onChange={(e) => setCredentialsJson(e.target.value)}
+              className="font-mono text-sm h-48"
+            />
+
+            <div className="flex items-start gap-2 text-xs text-muted-foreground">
+              <AlertTriangle className="h-4 w-4 text-yellow-500 shrink-0 mt-0.5" />
+              <p>
+                Your credentials contain OAuth tokens that grant access to Claude AI.
+                They will be encrypted before storage and never exposed in logs or UI.
+                Tokens typically expire in 8-12 hours; you may need to re-authenticate periodically.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUploadDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpload}
+              disabled={!credentialsJson.trim() || isUploading}
+            >
+              {isUploading ? 'Uploading...' : 'Upload & Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revoke confirmation dialog */}
+      <AlertDialog open={showRevokeDialog} onOpenChange={setShowRevokeDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke Claude Credentials?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will disconnect Claude from this organization. All agent runs
+              using Claude will fail until you upload new credentials. This action cannot be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isRevoking}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleRevoke}
+              disabled={isRevoking}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isRevoking ? 'Revoking...' : 'Revoke Credentials'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}

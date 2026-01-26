@@ -56,15 +56,6 @@ interface OrchestratorStatus {
   }
 }
 
-interface AgentCapacity {
-  agentId: string
-  agentName: string
-  agentType: string
-  isAvailable: boolean
-  currentWorkCount: number
-  maxConcurrent: number
-}
-
 interface WorkloadSummary {
   totalAgents: number
   activeAgents: number

@@ -1,0 +1,578 @@
+/**
+ * Claude Authentication Routes
+ * Handles Claude Code CLI credential management for SaaS users
+ *
+ * Flow:
+ * 1. User runs `claude login` on their local machine
+ * 2. Completes OAuth in browser
+ * 3. Copies credentials from ~/.claude/.credentials.json
+ * 4. Uploads credentials through POST /api/claude-auth/upload
+ */
+
+import { Router, Request, Response } from 'express';
+import { spawn } from 'child_process';
+import { writeFile, mkdir, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { requireAuth } from '../middleware/requireAuth.js';
+import { getAuth } from '@clerk/express';
+import { getUserByClerkId } from '../services/userService.js';
+import { getOrgByClerkId, getMembership } from '../services/organizationService.js';
+import {
+  getClaudeCredentialStatus,
+  revokeClaudeCredentials,
+  storeClaudeCredentials,
+  getClaudeCredentials,
+} from '../services/claudeAuthService.js';
+
+const router = Router();
+
+/**
+ * GET /api/claude-auth/status
+ * Get the current Claude authentication status for the organization
+ */
+router.get('/status', requireAuth, (req: Request, res: Response): void => {
+  void handleGetStatus(req, res);
+});
+
+async function handleGetStatus(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get org context
+    const clerkOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgIdStr = clerkOrgId ?? (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization selected' });
+      return;
+    }
+
+    const org = await getOrgByClerkId(orgIdStr);
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    const status = await getClaudeCredentialStatus(org.id);
+
+    res.json({
+      connected: status.connected,
+      connectedBy: status.connectedBy,
+      connectedAt: status.connectedAt?.toISOString(),
+      expiresAt: status.expiresAt?.toISOString(),
+      lastUsedAt: status.lastUsedAt?.toISOString(),
+    });
+  } catch (error) {
+    console.error('[ClaudeAuth] Error getting status:', error);
+    res.status(500).json({
+      error: 'Failed to get authentication status',
+    });
+  }
+}
+
+/**
+ * POST /api/claude-auth/upload
+ * Upload Claude credentials for the organization
+ */
+router.post('/upload', requireAuth, (req: Request, res: Response): void => {
+  void handleUpload(req, res);
+});
+
+async function handleUpload(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get local user
+    const user = await getUserByClerkId(auth.userId);
+    if (!user) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+
+    // Get org context
+    const clerkOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgIdStr = clerkOrgId ?? (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization selected' });
+      return;
+    }
+
+    const org = await getOrgByClerkId(orgIdStr);
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    // Verify membership
+    const membership = await getMembership(user.id, org.id);
+    if (!membership) {
+      res.status(403).json({ error: 'Not a member of this organization' });
+      return;
+    }
+
+    // Validate credentials structure
+    const { credentials } = req.body;
+    if (!credentials || typeof credentials !== 'object') {
+      res.status(400).json({ error: 'Missing credentials in request body' });
+      return;
+    }
+
+    if (!credentials.claudeAiOauth?.accessToken) {
+      res.status(400).json({ error: 'Invalid credentials format. Missing OAuth access token.' });
+      return;
+    }
+
+    // Store the credentials
+    await storeClaudeCredentials(org.id, user.id, credentials);
+
+    console.log(`[ClaudeAuth] Credentials uploaded for org ${org.id} by user ${user.id}`);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[ClaudeAuth] Error uploading credentials:', error);
+    res.status(500).json({
+      error: 'Failed to upload credentials',
+    });
+  }
+}
+
+/**
+ * DELETE /api/claude-auth
+ * Revoke Claude credentials for the organization
+ */
+router.delete('/', requireAuth, (req: Request, res: Response): void => {
+  void handleRevoke(req, res);
+});
+
+async function handleRevoke(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get local user
+    const user = await getUserByClerkId(auth.userId);
+    if (!user) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+
+    // Get org context
+    const clerkOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgIdStr = clerkOrgId ?? (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization selected' });
+      return;
+    }
+
+    const org = await getOrgByClerkId(orgIdStr);
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    // Verify membership
+    const membership = await getMembership(user.id, org.id);
+    if (!membership) {
+      res.status(403).json({ error: 'Not a member of this organization' });
+      return;
+    }
+
+    await revokeClaudeCredentials(org.id);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[ClaudeAuth] Error revoking credentials:', error);
+    res.status(500).json({
+      error: 'Failed to revoke credentials',
+    });
+  }
+}
+
+/**
+ * POST /api/claude-auth/test
+ * Test Claude credentials by running a simple command in an isolated container
+ * This verifies the credentials work in the same environment as agent runs
+ */
+router.post('/test', requireAuth, (req: Request, res: Response): void => {
+  void handleTest(req, res);
+});
+
+async function handleTest(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get local user
+    const user = await getUserByClerkId(auth.userId);
+    if (!user) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+
+    // Get org context
+    const clerkOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgIdStr = clerkOrgId ?? (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization selected' });
+      return;
+    }
+
+    const org = await getOrgByClerkId(orgIdStr);
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    // Verify membership
+    const membership = await getMembership(user.id, org.id);
+    if (!membership) {
+      res.status(403).json({ error: 'Not a member of this organization' });
+      return;
+    }
+
+    // Get credentials to test
+    const credentials = await getClaudeCredentials(org.id);
+    if (!credentials) {
+      res.status(400).json({
+        success: false,
+        error: 'No credentials found. Please upload credentials first.'
+      });
+      return;
+    }
+
+    // Get user's name for personalized welcome message
+    const userName = user.name || user.email?.split('@')[0] || 'there';
+
+    // Run the test in an isolated environment
+    const result = await runCredentialTest(org.id, credentials, userName);
+
+    res.json(result);
+  } catch (error) {
+    console.error('[ClaudeAuth] Error testing credentials:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to test credentials',
+    });
+  }
+}
+
+/**
+ * Run a credential test in an isolated container
+ * Creates a temporary pod that runs a test prompt to verify authentication
+ */
+async function runCredentialTest(
+  orgId: string,
+  credentials: Record<string, unknown>,
+  userName: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  // For local development without K8s, use a local Docker container or direct CLI test
+  // For production, use K8s pods
+
+  const useK8s = process.env.K8S_ENABLED === 'true' || process.env.KUBECONFIG;
+
+  if (useK8s) {
+    return runK8sCredentialTest(orgId, credentials, userName);
+  } else {
+    return runLocalCredentialTest(credentials, userName);
+  }
+}
+
+/**
+ * Run credential test using a local Docker container
+ * Used for development when K8s is not available
+ */
+async function runLocalCredentialTest(
+  credentials: Record<string, unknown>,
+  userName: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  // Create temp directory for credentials
+  const testDir = join(tmpdir(), `claude-test-${Date.now()}`);
+  const claudeDir = join(testDir, '.claude');
+  const credentialsPath = join(claudeDir, '.credentials.json');
+
+  // Test prompt that generates a personalized welcome message
+  const testPrompt = `You are testing a Claude credential connection. First, state which Claude model you are (e.g., "Claude 3.5 Sonnet" or similar). Then generate a short, friendly welcome message (2-3 sentences) for ${userName} who just connected their Claude account to Otto Agent platform. Be warm and encouraging. No markdown, just plain text.`;
+
+  try {
+    await mkdir(claudeDir, { recursive: true });
+    await writeFile(credentialsPath, JSON.stringify(credentials));
+
+    // Try to run claude with a test prompt in a Docker container
+    const dockerResult = await new Promise<{ success: boolean; message?: string; error?: string }>((resolve) => {
+      const docker = spawn('docker', [
+        'run',
+        '--rm',
+        '-v', `${credentialsPath}:/home/agent/.claude/.credentials.json:ro`,
+        'otto-agent-runner:latest',
+        'claude', '-p', testPrompt
+      ], {
+        shell: true,
+        timeout: 60000
+      });
+
+      let stdout = '';
+      let stderr = '';
+
+      docker.stdout?.on('data', (data) => { stdout += data.toString(); });
+      docker.stderr?.on('data', (data) => { stderr += data.toString(); });
+
+      docker.on('error', (err) => {
+        // Docker not available, fall back to direct test
+        resolve({ success: false, error: `Docker not available: ${err.message}` });
+      });
+
+      docker.on('close', (code) => {
+        if (code === 0 && stdout.trim()) {
+          resolve({
+            success: true,
+            message: stdout.trim()
+          });
+        } else if (code === 0) {
+          resolve({
+            success: true,
+            message: `Welcome ${userName}! Your Claude credentials are working correctly.`
+          });
+        } else {
+          resolve({
+            success: false,
+            error: stderr || 'Claude CLI test failed - credentials may be invalid or expired'
+          });
+        }
+      });
+    });
+
+    // If Docker failed, try direct CLI as fallback (for dev environments with claude installed)
+    if (!dockerResult.success && dockerResult.error?.includes('Docker not available')) {
+      return runDirectCliTest(credentialsPath, userName);
+    }
+
+    return dockerResult;
+  } finally {
+    // Cleanup temp directory
+    try {
+      await rm(testDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
+/**
+ * Run credential test using direct CLI (fallback for dev environments)
+ */
+async function runDirectCliTest(
+  credentialsPath: string,
+  userName: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  return new Promise((resolve) => {
+    // Set HOME to temp directory so claude uses our credentials
+    const testEnv = {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: join(credentialsPath, '..'),
+    };
+
+    // Ask Claude to generate a personalized welcome message
+    const testPrompt = `You are testing a Claude credential connection. First, state which Claude model you are (e.g., "Claude 3.5 Sonnet" or similar). Then generate a short, friendly welcome message (2-3 sentences) for ${userName} who just connected their Claude account to Otto Agent platform. Be warm and encouraging. No markdown, just plain text.`;
+
+    const claude = spawn('claude', ['-p', testPrompt, '--no-input'], {
+      shell: true,
+      timeout: 60000,
+      env: testEnv
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    claude.stdout?.on('data', (data) => { stdout += data.toString(); });
+    claude.stderr?.on('data', (data) => { stderr += data.toString(); });
+
+    claude.on('error', (err) => {
+      resolve({
+        success: false,
+        error: `Claude CLI not available: ${err.message}. Install with: npm install -g @anthropic-ai/claude-code`
+      });
+    });
+
+    claude.on('close', (code) => {
+      if (code === 0 && stdout.trim()) {
+        resolve({
+          success: true,
+          message: stdout.trim()
+        });
+      } else if (code === 0) {
+        resolve({
+          success: true,
+          message: `Welcome ${userName}! Your Claude credentials are working correctly.`
+        });
+      } else {
+        resolve({
+          success: false,
+          error: stderr || stdout || 'Claude CLI test failed - credentials may be invalid or expired'
+        });
+      }
+    });
+  });
+}
+
+/**
+ * Run credential test using Kubernetes pod
+ * Used in production environment
+ */
+async function runK8sCredentialTest(
+  orgId: string,
+  credentials: Record<string, unknown>,
+  userName: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  // Import K8s functions dynamically to avoid circular dependencies
+  const {
+    ensureOrgNamespace,
+    ensureClaudeCredentialsSecret,
+    getCoreApi,
+    getPodStatus,
+    getPodLogs,
+    deletePod
+  } = await import('../services/k8sService.js');
+  const { config } = await import('../config/index.js');
+
+  const namespace = await ensureOrgNamespace(orgId);
+  const testPodName = `claude-test-${Date.now()}`;
+
+  // Test prompt that generates a personalized welcome message
+  const testPrompt = `You are testing a Claude credential connection. First, state which Claude model you are (e.g., "Claude 3.5 Sonnet" or similar). Then generate a short, friendly welcome message (2-3 sentences) for ${userName} who just connected their Claude account to Otto Agent platform. Be warm and encouraging. No markdown, just plain text.`;
+
+  try {
+    // Ensure credentials secret exists
+    await ensureClaudeCredentialsSecret(namespace, JSON.stringify(credentials));
+
+    // Create a test pod that runs claude with a test prompt
+    const api = getCoreApi();
+
+    const podSpec = {
+      metadata: {
+        name: testPodName,
+        namespace,
+        labels: {
+          'ottoagent.dev/component': 'credential-test',
+          'ottoagent.dev/org-id': orgId,
+        },
+      },
+      spec: {
+        restartPolicy: 'Never' as const,
+        terminationGracePeriodSeconds: 10,
+        containers: [
+          {
+            name: 'test',
+            image: config.k8s.agentImage,
+            imagePullPolicy: config.isDevelopment ? 'Never' as const : 'IfNotPresent' as const,
+            command: ['claude', '-p', testPrompt],
+            volumeMounts: [
+              {
+                name: 'claude-credentials',
+                mountPath: '/home/agent/.claude/.credentials.json',
+                subPath: '.credentials.json',
+                readOnly: true,
+              },
+            ],
+          },
+        ],
+        volumes: [
+          {
+            name: 'claude-credentials',
+            secret: {
+              secretName: 'claude-credentials',
+            },
+          },
+        ],
+        securityContext: {
+          runAsNonRoot: true,
+          runAsUser: 1001,
+          runAsGroup: 1001,
+        },
+      },
+    };
+
+    await api.createNamespacedPod({
+      namespace,
+      body: podSpec,
+    });
+
+    // Wait for pod to complete (max 90 seconds for AI response)
+    const startTime = Date.now();
+    const timeout = 90000;
+
+    while (Date.now() - startTime < timeout) {
+      const status = await getPodStatus(testPodName, namespace);
+
+      if (!status) {
+        return { success: false, error: 'Test pod disappeared unexpectedly' };
+      }
+
+      if (status.status === 'succeeded') {
+        // Get logs to get the welcome message
+        const logStream = await getPodLogs(testPodName, namespace, { container: 'test' });
+        let logs = '';
+        if (logStream) {
+          for await (const chunk of logStream) {
+            logs += chunk;
+          }
+        }
+        return {
+          success: true,
+          message: logs.trim() || `Welcome ${userName}! Your Claude credentials are working correctly.`
+        };
+      }
+
+      if (status.status === 'failed') {
+        // Get logs to see what went wrong
+        const logStream = await getPodLogs(testPodName, namespace, { container: 'test' });
+        let logs = '';
+        if (logStream) {
+          for await (const chunk of logStream) {
+            logs += chunk;
+          }
+        }
+        return {
+          success: false,
+          error: logs.trim() || 'Claude CLI test failed - credentials may be invalid or expired'
+        };
+      }
+
+      // Wait before checking again
+      await new Promise(r => setTimeout(r, 2000));
+    }
+
+    return { success: false, error: 'Test timed out waiting for pod to complete' };
+
+  } finally {
+    // Cleanup test pod
+    try {
+      await deletePod(testPodName, namespace);
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
+export { router as claudeAuthRouter };
