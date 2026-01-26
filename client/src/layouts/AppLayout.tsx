@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip'
 import { OrgSwitcher, NoOrgPrompt } from '@/components/OrgSwitcher'
 import { UserButton } from '@/components/UserButton'
+import { CredentialAlertBanner } from '@/components/CredentialAlertBanner'
 import { useOrgContext } from '@/hooks/useOrgContext'
 
 // Navigation items
@@ -231,6 +232,9 @@ export function AppLayout() {
             isCollapsed ? 'ml-16' : 'ml-64'
           )}
         >
+          {/* Credential expiration alert banner */}
+          <CredentialAlertBanner />
+
           {/* Header */}
           <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background px-6">
             {/* Left side: breadcrumb or title could go here */}

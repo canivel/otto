@@ -24,6 +24,8 @@ export interface ClaudeOAuthCredentials {
  */
 export interface ClaudeCredentialStatus {
   connected: boolean;
+  expired?: boolean;
+  expiresInDays?: number;
   connectedBy?: string;
   connectedAt?: Date;
   expiresAt?: Date;
@@ -279,6 +281,20 @@ export async function getClaudeCredentialStatus(
 
   if (cred.expiresAt) {
     status.expiresAt = cred.expiresAt;
+
+    // Check if expired
+    const now = Date.now();
+    const expiresMs = cred.expiresAt.getTime();
+    status.expired = expiresMs < now;
+
+    // Calculate days until expiration (negative if expired)
+    const msPerDay = 24 * 60 * 60 * 1000;
+    status.expiresInDays = Math.floor((expiresMs - now) / msPerDay);
+
+    // If expired, mark as not connected
+    if (status.expired) {
+      status.connected = false;
+    }
   }
   if (cred.lastUsedAt) {
     status.lastUsedAt = cred.lastUsedAt;

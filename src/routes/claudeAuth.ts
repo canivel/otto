@@ -24,6 +24,7 @@ import {
   storeClaudeCredentials,
   getClaudeCredentials,
 } from '../services/claudeAuthService.js';
+import { resumePausedProjectsForOrg } from '../services/orchestratorService.js';
 
 const router = Router();
 
@@ -63,6 +64,8 @@ async function handleGetStatus(req: Request, res: Response): Promise<void> {
 
     res.json({
       connected: status.connected,
+      expired: status.expired,
+      expiresInDays: status.expiresInDays,
       connectedBy: status.connectedBy,
       connectedAt: status.connectedAt?.toISOString(),
       expiresAt: status.expiresAt?.toISOString(),
@@ -139,7 +142,13 @@ async function handleUpload(req: Request, res: Response): Promise<void> {
 
     console.log(`[ClaudeAuth] Credentials uploaded for org ${org.id} by user ${user.id}`);
 
-    res.json({ success: true });
+    // Auto-resume any paused projects for this org
+    const resumedCount = await resumePausedProjectsForOrg(org.id);
+    if (resumedCount > 0) {
+      console.log(`[ClaudeAuth] Auto-resumed ${resumedCount} paused project(s) for org ${org.id}`);
+    }
+
+    res.json({ success: true, resumedProjects: resumedCount });
   } catch (error) {
     console.error('[ClaudeAuth] Error uploading credentials:', error);
     res.status(500).json({
@@ -266,7 +275,7 @@ async function handleTest(req: Request, res: Response): Promise<void> {
     const userName = user.name || user.email?.split('@')[0] || 'there';
 
     // Run the test in an isolated environment
-    const result = await runCredentialTest(org.id, credentials, userName);
+    const result = await runCredentialTest(org.id, credentials as Record<string, unknown>, userName);
 
     res.json(result);
   } catch (error) {

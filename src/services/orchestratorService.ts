@@ -608,3 +608,52 @@ export async function updateWorkAssignment(
     .set(updates)
     .where(eq(agentWorkAssignments.runId, runId));
 }
+
+/**
+ * Resume all paused projects for an organization
+ * Called when valid credentials are uploaded
+ */
+export async function resumePausedProjectsForOrg(orgId: string): Promise<number> {
+  const db = getDb();
+
+  // Import projects table dynamically to avoid circular import
+  const { projects } = await import('../db/schema/index.js');
+
+  // Find all projects for this org
+  const orgProjects = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.orgId, orgId));
+
+  if (orgProjects.length === 0) {
+    return 0;
+  }
+
+  const projectIds = orgProjects.map(p => p.id);
+
+  // Resume all paused orchestrations for these projects
+  const result = await db
+    .update(projectOrchestration)
+    .set({
+      status: 'active',
+      pausedReason: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        inArray(projectOrchestration.projectId, projectIds),
+        eq(projectOrchestration.status, 'paused')
+      )
+    )
+    .returning();
+
+  if (result.length > 0) {
+    logger.info('[Orchestrator] Resumed paused projects for org', {
+      orgId,
+      resumedCount: result.length,
+      projectIds: result.map(r => r.projectId),
+    });
+  }
+
+  return result.length;
+}

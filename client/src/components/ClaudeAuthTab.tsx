@@ -51,11 +51,14 @@ import {
   Copy,
   Play,
   Loader2,
+  Clock,
 } from 'lucide-react'
 
 // Types
 interface ClaudeCredentialStatus {
   connected: boolean
+  expired?: boolean
+  expiresInDays?: number
   connectedBy?: string
   connectedAt?: string
   expiresAt?: string
@@ -177,11 +180,19 @@ export function ClaudeAuthTab() {
         throw new Error('Invalid credentials format. Missing OAuth access token.')
       }
 
-      await api.post('/api/claude-auth/upload', { credentials: parsed })
+      const result = await api.post<{ success: boolean; resumedProjects?: number }>('/api/claude-auth/upload', { credentials: parsed })
 
       setShowUploadDialog(false)
       setCredentialsJson('')
       await fetchStatus()
+
+      // Show success message with resumed projects info
+      if (result.resumedProjects && result.resumedProjects > 0) {
+        setTestResult({
+          success: true,
+          message: `Credentials uploaded successfully! ${result.resumedProjects} paused project(s) have been automatically resumed.`
+        })
+      }
     } catch (err) {
       console.error('Failed to upload credentials:', err)
       setUploadError(err instanceof Error ? err.message : 'Failed to upload credentials')
@@ -279,6 +290,42 @@ export function ClaudeAuthTab() {
             </div>
           )}
 
+          {/* Expiration Warning Banner */}
+          {status?.expired && (
+            <div className="rounded-lg border border-red-500 bg-red-500/10 p-4">
+              <div className="flex items-start gap-3">
+                <XCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-red-700 dark:text-red-400">
+                    Credentials Expired
+                  </p>
+                  <p className="text-sm text-red-600 dark:text-red-300 mt-1">
+                    Your Claude credentials have expired. Agent runs will fail until you upload fresh credentials.
+                    Please run <code className="bg-red-500/20 px-1 rounded">claude login</code> and upload new credentials.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Expiring Soon Warning */}
+          {!status?.expired && status?.expiresInDays !== undefined && status.expiresInDays <= 1 && status.expiresInDays >= 0 && (
+            <div className="rounded-lg border border-yellow-500 bg-yellow-500/10 p-4">
+              <div className="flex items-start gap-3">
+                <Clock className="h-5 w-5 text-yellow-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-yellow-700 dark:text-yellow-400">
+                    Credentials Expiring Soon
+                  </p>
+                  <p className="text-sm text-yellow-600 dark:text-yellow-300 mt-1">
+                    Your Claude credentials will expire {status.expiresInDays === 0 ? 'today' : 'tomorrow'}.
+                    Consider refreshing them by running <code className="bg-yellow-500/20 px-1 rounded">claude login</code> and uploading new credentials.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Status display */}
           {isLoading ? (
             <StatusSkeleton />
@@ -287,7 +334,17 @@ export function ClaudeAuthTab() {
               <div>
                 <p className="text-sm text-muted-foreground">Connection Status</p>
                 <div className="flex items-center gap-2 mt-1">
-                  {status?.connected ? (
+                  {status?.expired ? (
+                    <>
+                      <XCircle className="h-5 w-5 text-red-500" />
+                      <span className="font-medium text-red-600">Expired</span>
+                      {status.expiresAt && (
+                        <Badge variant="destructive" className="text-xs">
+                          Expired {formatDate(status.expiresAt)}
+                        </Badge>
+                      )}
+                    </>
+                  ) : status?.connected ? (
                     <>
                       <CheckCircle className="h-5 w-5 text-green-500" />
                       <span className="font-medium">Connected</span>
@@ -307,7 +364,7 @@ export function ClaudeAuthTab() {
               </div>
 
               <div className="flex gap-2">
-                {status?.connected && (
+                {status?.connected && !status.expired && (
                   <>
                     <Button
                       variant="outline"
@@ -335,17 +392,17 @@ export function ClaudeAuthTab() {
                 )}
                 <Button
                   onClick={() => setShowUploadDialog(true)}
-                  variant={status?.connected ? 'outline' : 'default'}
+                  variant={status?.expired ? 'default' : status?.connected ? 'outline' : 'default'}
                 >
                   <Upload className="h-4 w-4 mr-1" />
-                  {status?.connected ? 'Update Credentials' : 'Upload Credentials'}
+                  {status?.expired ? 'Upload Fresh Credentials' : status?.connected ? 'Update Credentials' : 'Upload Credentials'}
                 </Button>
               </div>
             </div>
           )}
 
           {/* Connection details */}
-          {status?.connected && (
+          {(status?.connected || status?.expired) && (
             <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
@@ -356,8 +413,17 @@ export function ClaudeAuthTab() {
                 </div>
                 {status.expiresAt && (
                   <div>
-                    <p className="text-muted-foreground">Expires</p>
-                    <p className="font-medium">{formatDate(status.expiresAt)}</p>
+                    <p className="text-muted-foreground">
+                      {status.expired ? 'Expired At' : 'Expires'}
+                    </p>
+                    <p className={`font-medium ${status.expired ? 'text-red-600' : status.expiresInDays !== undefined && status.expiresInDays <= 1 ? 'text-yellow-600' : ''}`}>
+                      {formatDate(status.expiresAt)}
+                      {!status.expired && status.expiresInDays !== undefined && (
+                        <span className="text-muted-foreground font-normal ml-1">
+                          ({status.expiresInDays === 0 ? 'today' : status.expiresInDays === 1 ? 'tomorrow' : `in ${status.expiresInDays} days`})
+                        </span>
+                      )}
+                    </p>
                   </div>
                 )}
               </div>
