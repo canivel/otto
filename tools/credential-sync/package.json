@@ -1,0 +1,27 @@
+{
+  "name": "@otto/credential-sync",
+  "version": "1.0.0",
+  "description": "Desktop client to sync Claude CLI credentials to Otto server",
+  "main": "common/sync-core.ts",
+  "scripts": {
+    "start:windows": "npx ts-node windows/otto-sync.ts",
+    "start:macos": "npx ts-node macos/otto-sync.ts",
+    "login:windows": "npx ts-node windows/otto-sync.ts --login",
+    "login:macos": "npx ts-node macos/otto-sync.ts --login",
+    "status:windows": "npx ts-node windows/otto-sync.ts --status",
+    "status:macos": "npx ts-node macos/otto-sync.ts --status",
+    "daemon:windows": "npx ts-node windows/otto-sync.ts --daemon",
+    "daemon:macos": "npx ts-node macos/otto-sync.ts --daemon",
+    "install-service:macos": "npx ts-node macos/otto-sync.ts --install-service"
+  },
+  "dependencies": {
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.0",
+    "@types/node": "^20.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "author": "Otto",
+  "license": "MIT"
+}

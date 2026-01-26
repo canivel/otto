@@ -17,7 +17,7 @@ import { join } from 'path';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { getAuth } from '@clerk/express';
 import { getUserByClerkId } from '../services/userService.js';
-import { getOrgByClerkId, getMembership } from '../services/organizationService.js';
+import { getOrgByClerkId, getOrgById, getMembership } from '../services/organizationService.js';
 import {
   getClaudeCredentialStatus,
   revokeClaudeCredentials,
@@ -581,6 +581,95 @@ async function runK8sCredentialTest(
     } catch {
       // Ignore cleanup errors
     }
+  }
+}
+
+/**
+ * POST /api/claude-auth/sync
+ * Sync credentials from desktop client
+ * Same as upload but with better naming for automated sync
+ */
+router.post('/sync', requireAuth, (req: Request, res: Response): void => {
+  void handleSync(req, res);
+});
+
+async function handleSync(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get local user
+    const user = await getUserByClerkId(auth.userId);
+    if (!user) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+
+    // Get org context from header (desktop client sends internal org ID)
+    // Fall back to Clerk org ID if header not provided
+    const headerOrgId = req.headers['x-org-id'];
+    const clerkOrgId = auth.orgId;
+    const orgIdStr = (typeof headerOrgId === 'string' ? headerOrgId : null) ?? clerkOrgId;
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization specified' });
+      return;
+    }
+
+    // Try to find org by internal ID first (from desktop client), then by Clerk ID
+    let org = await getOrgById(orgIdStr);
+    if (!org) {
+      // Fallback: try Clerk ID lookup (for web UI requests)
+      org = await getOrgByClerkId(orgIdStr);
+    }
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    // Verify membership
+    const membership = await getMembership(user.id, org.id);
+    if (!membership) {
+      res.status(403).json({ error: 'Not a member of this organization' });
+      return;
+    }
+
+    // Validate credentials structure
+    const { credentials } = req.body;
+    if (!credentials || typeof credentials !== 'object') {
+      res.status(400).json({ error: 'Missing credentials in request body' });
+      return;
+    }
+
+    if (!credentials.claudeAiOauth?.accessToken) {
+      res.status(400).json({ error: 'Invalid credentials format. Missing OAuth access token.' });
+      return;
+    }
+
+    // Store the credentials
+    await storeClaudeCredentials(org.id, user.id, credentials);
+
+    console.log(`[ClaudeAuth] Credentials synced for org ${org.id} by user ${user.id} via desktop client`);
+
+    // Auto-resume any paused projects for this org
+    const resumedCount = await resumePausedProjectsForOrg(org.id);
+    if (resumedCount > 0) {
+      console.log(`[ClaudeAuth] Auto-resumed ${resumedCount} paused project(s) for org ${org.id}`);
+    }
+
+    res.json({
+      success: true,
+      resumedProjects: resumedCount,
+      syncedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[ClaudeAuth] Error syncing credentials:', error);
+    res.status(500).json({
+      error: 'Failed to sync credentials',
+    });
   }
 }
 

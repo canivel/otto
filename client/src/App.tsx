@@ -16,6 +16,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { DocsPage } from './pages/DocsPage'
 import { SystemHealthPage } from './pages/SystemHealthPage'
 import { AgentsPage } from './pages/AgentsPage'
+import DesktopLoginPage from './pages/DesktopLoginPage'
 import { AppLayout } from './layouts/AppLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { OrgProvider } from './contexts/OrgContext'
@@ -102,6 +103,9 @@ function AppContent() {
           <Route path="/login/*" element={<LoginPage />} />
           <Route path="/signup/*" element={<SignupPage />} />
         </Route>
+
+        {/* Desktop client OAuth login (standalone, no layout) */}
+        <Route path="/auth/desktop-login" element={<DesktopLoginPage />} />
 
         {/* Protected routes with AppLayout */}
         <Route

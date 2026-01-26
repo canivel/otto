@@ -265,6 +265,52 @@ npm run db:migrate
 npm run db:studio
 ```
 
+## Desktop Credential Sync
+
+Otto includes a desktop client that automatically syncs your Claude CLI credentials to the server, enabling seamless authentication for SaaS users.
+
+### Quick Start
+
+**Windows:**
+```bash
+# Login (one-time)
+npm run sync:login
+
+# Start syncing
+npm run sync:start
+
+# Or double-click: tools\credential-sync\otto-sync.bat
+```
+
+**macOS/Linux:**
+```bash
+# Login (one-time)
+npm run sync:login
+
+# Start syncing
+npm run sync:start
+
+# Or run: ./tools/credential-sync/otto-sync.sh
+```
+
+### Features
+
+- **OAuth Authentication** - Authenticates via Clerk (same as web UI)
+- **Auto-Sync** - Watches for credential file changes and syncs automatically
+- **Keep-Alive** - Pings Claude CLI to keep credentials fresh
+- **Background Mode** - Run as daemon with `npm run sync:daemon`
+
+### Commands
+
+| Command | Description |
+|---------|-------------|
+| `npm run sync:login` | Login to Otto server |
+| `npm run sync:start` | Start syncing (interactive) |
+| `npm run sync:status` | Show current sync status |
+| `npm run sync:daemon` | Run as background daemon |
+
+See [tools/credential-sync/README.md](tools/credential-sync/README.md) for more details.
+
 ## Production Deployment
 
 See [docs/deployment.md](docs/deployment.md) for:

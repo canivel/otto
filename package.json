@@ -30,7 +30,11 @@
     "db:migrate": "tsx node_modules/drizzle-kit/bin.cjs migrate",
     "db:push": "tsx node_modules/drizzle-kit/bin.cjs push",
     "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down"
+    "docker:down": "docker-compose down",
+    "sync:login": "cd tools/credential-sync && npx ts-node windows/otto-sync.ts --login",
+    "sync:status": "cd tools/credential-sync && npx ts-node windows/otto-sync.ts --status",
+    "sync:start": "cd tools/credential-sync && npx ts-node windows/otto-sync.ts",
+    "sync:daemon": "cd tools/credential-sync && npx ts-node windows/otto-sync.ts --daemon"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",

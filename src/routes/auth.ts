@@ -67,4 +67,73 @@ router.post('/sync', requireAuth, (req: Request, res: Response): void => {
   void syncUserHandler(req, res);
 });
 
+/**
+ * POST /api/auth/desktop-callback
+ * Exchange Clerk session token for a desktop client auth token
+ * Used by the credential sync desktop client OAuth flow
+ */
+router.post('/desktop-callback', requireAuth, (req: Request, res: Response): void => {
+  void handleDesktopCallback(req, res);
+});
+
+async function handleDesktopCallback(req: Request, res: Response): Promise<void> {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { userId: clerkUserId } = authReq.authContext;
+
+    // Get the state parameter (for CSRF validation on client side)
+    const { state } = req.body;
+    if (!state) {
+      res.status(400).json({ error: 'Missing state parameter' });
+      return;
+    }
+
+    // Fetch user info
+    const clerkUser = await clerkClient.users.getUser(clerkUserId);
+
+    // Sync user to local database
+    const { user } = await syncUserFromClerk({
+      clerkUserId: clerkUser.id,
+      email:
+        clerkUser.emailAddresses.find((e) => e.id === clerkUser.primaryEmailAddressId)
+          ?.emailAddress ?? clerkUser.emailAddresses[0]?.emailAddress ?? '',
+      name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ') || null,
+      avatarUrl: clerkUser.imageUrl ?? null,
+    });
+
+    // Get user's organization(s)
+    const { getOrgsForUser } = await import('../services/organizationService.js');
+    const orgs = await getOrgsForUser(user.id);
+
+    if (orgs.length === 0) {
+      res.status(400).json({
+        error: 'No organization found. Please create or join an organization first.',
+      });
+      return;
+    }
+
+    // Use first org (desktop client can switch later if needed)
+    const primaryOrg = orgs[0];
+
+    // Generate a session token for the desktop client
+    // For simplicity, we'll use the Clerk session token with org context
+    // In production, you might want to create a separate token system
+    const sessionToken = authReq.headers.authorization?.replace('Bearer ', '') ?? '';
+
+    res.json({
+      sessionToken,
+      orgId: primaryOrg.id, // Use the internal org ID
+      userId: user.id,
+      email: user.email,
+      state, // Echo back for client validation
+    });
+  } catch (error) {
+    console.error('[Auth] Desktop callback error:', error);
+    res.status(500).json({
+      error: 'Authentication failed',
+      details: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+}
+
 export { router as authRouter };
