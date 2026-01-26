@@ -12,6 +12,10 @@ import { getDb } from '../db/index.js';
 import { stories, type Story, type Run } from '../db/schema/index.js';
 import { logHealthEvent } from './healthMonitorService.js';
 import { logger } from '../utils/logger.js';
+import {
+  buildWarningsPromptContext,
+  type SystemWarning,
+} from './systemWarningsService.js';
 
 /**
  * Validation result from PM agent
@@ -366,6 +370,124 @@ export function parseValidationResponse(response: string): ValidationResult | nu
     return null;
   } catch (error) {
     logger.error('[PMValidation] Failed to parse validation response', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/**
+ * Build a PM prompt that includes system warnings context
+ * This helps the PM agent understand the current system state
+ * and make informed decisions about what to prioritize
+ */
+export function buildPmPromptWithWarnings(
+  story: Story,
+  run: Run,
+  runLogs: string,
+  warnings: SystemWarning[]
+): string {
+  const basePrompt = buildValidationPrompt(story, run, runLogs);
+  const warningsContext = buildWarningsPromptContext(warnings);
+
+  return `${warningsContext}
+
+---
+
+${basePrompt}
+
+### Additional PM Guidance
+Based on the system warnings above, consider:
+1. If credentials are expiring/expired, prioritize completing in-progress work before credentials become invalid
+2. If there are blocked stories, review if they can be unblocked or need manual intervention
+3. If runs are stuck, the system will auto-recover, but consider if patterns indicate a larger issue
+4. For any critical warnings, ensure the validation feedback mentions them if relevant to the story
+`;
+}
+
+/**
+ * Build a PM system assessment prompt
+ * Used for periodic system health review by PM agent
+ */
+export function buildSystemAssessmentPrompt(warnings: SystemWarning[]): string {
+  const warningsContext = buildWarningsPromptContext(warnings);
+
+  return `## System Health Assessment Request
+
+${warningsContext}
+
+### Assessment Instructions
+As the PM agent, review the current system status and warnings above.
+
+For each warning, determine:
+1. **Priority**: How urgent is this issue? (P0-Critical, P1-High, P2-Medium, P3-Low)
+2. **Impact**: What projects/stories are affected?
+3. **Action Required**: Who needs to act (user, system, developer)?
+4. **Recommendations**: What should be done to resolve this?
+
+Respond in JSON format:
+\`\`\`json
+{
+  "overallHealthScore": 0-100,
+  "immediateActions": [
+    {
+      "warningId": "...",
+      "priority": "P0" | "P1" | "P2" | "P3",
+      "action": "...",
+      "owner": "user" | "system" | "developer",
+      "reasoning": "..."
+    }
+  ],
+  "recommendations": [
+    "General recommendation 1",
+    "General recommendation 2"
+  ],
+  "projectsAtRisk": [
+    { "projectId": "...", "risk": "...", "mitigation": "..." }
+  ]
+}
+\`\`\`
+`;
+}
+
+/**
+ * PM Assessment result
+ */
+export interface PmSystemAssessment {
+  overallHealthScore: number;
+  immediateActions: {
+    warningId: string;
+    priority: 'P0' | 'P1' | 'P2' | 'P3';
+    action: string;
+    owner: 'user' | 'system' | 'developer';
+    reasoning: string;
+  }[];
+  recommendations: string[];
+  projectsAtRisk: {
+    projectId: string;
+    risk: string;
+    mitigation: string;
+  }[];
+}
+
+/**
+ * Parse PM system assessment response
+ */
+export function parsePmAssessmentResponse(response: string): PmSystemAssessment | null {
+  try {
+    const jsonMatch = response.match(/```json\n?([\s\S]*?)\n?```/);
+    if (jsonMatch && jsonMatch[1]) {
+      return JSON.parse(jsonMatch[1]) as PmSystemAssessment;
+    }
+
+    const directJson = response.match(/\{[\s\S]*"overallHealthScore"[\s\S]*\}/);
+    if (directJson && directJson[0]) {
+      return JSON.parse(directJson[0]) as PmSystemAssessment;
+    }
+
+    return null;
+  } catch (error) {
+    logger.error('[PMValidation] Failed to parse PM assessment response', {
       error: error instanceof Error ? error.message : String(error),
     });
     return null;

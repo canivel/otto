@@ -29,6 +29,8 @@ import {
 import { getRunById } from '../services/runService.js';
 import { getProjectByIdInOrg } from '../services/projectService.js';
 import { getMembership } from '../services/organizationService.js';
+import { getWarningsForOrg } from '../services/orchestratorService.js';
+import { getRemediationActions } from '../services/systemWarningsService.js';
 
 const router = Router();
 
@@ -459,6 +461,50 @@ router.get('/queues', requireOrgContext, (req: Request, res: Response): void => 
 
 router.get('/queues/:queueName/jobs', requireOrgContext, (req: Request, res: Response): void => {
   void listQueueJobsHandler(req, res);
+});
+
+/**
+ * GET /api/health/system/warnings
+ * Get all system warnings for the current organization
+ * Includes suggested remediation actions
+ */
+async function getSystemWarningsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+
+    const summary = await getWarningsForOrg(orgReq.org.id);
+
+    // Add remediation actions for each warning
+    const warningsWithRemediation = summary.warnings.map((warning) => ({
+      id: warning.id,
+      type: warning.type,
+      severity: warning.severity,
+      title: warning.title,
+      description: warning.description,
+      suggestedAction: warning.suggestedAction,
+      affectedEntity: warning.affectedEntity,
+      metadata: warning.metadata,
+      createdAt: warning.createdAt.toISOString(),
+      remediation: getRemediationActions(warning),
+    }));
+
+    res.status(200).json({
+      orgId: summary.orgId,
+      totalWarnings: summary.totalWarnings,
+      criticalCount: summary.criticalCount,
+      warningCount: summary.warningCount,
+      infoCount: summary.infoCount,
+      warnings: warningsWithRemediation,
+      lastCheckedAt: summary.lastCheckedAt.toISOString(),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to get system warnings';
+    res.status(500).json({ error: 'GetWarningsFailed', message });
+  }
+}
+
+router.get('/warnings', requireOrgContext, (req: Request, res: Response): void => {
+  void getSystemWarningsHandler(req, res);
 });
 
 // Run heartbeat routes (nested under projects/runs)

@@ -24,9 +24,14 @@ import {
   type Agent,
 } from '../db/schema/index.js';
 import { enqueueRunJob } from '../queues/runQueue.js';
-import { logHealthEvent } from './healthMonitorService.js';
+import { logHealthEvent, recoverStuckRun } from './healthMonitorService.js';
 import { inferAgentTypeFromStory } from './agentService.js';
 import { logger } from '../utils/logger.js';
+import {
+  getSystemWarnings,
+  type SystemWarning,
+  type SystemWarningsSummary,
+} from './systemWarningsService.js';
 
 /**
  * Orchestrator configuration
@@ -38,12 +43,18 @@ export interface OrchestratorConfig {
   maxConcurrentProjects: number;
   /** Whether to auto-start on server boot (default: true) */
   autoStart: boolean;
+  /** How often to check system warnings (default: 60000ms = 1 minute) */
+  warningsCheckIntervalMs: number;
+  /** Whether to auto-remediate issues when possible (default: true) */
+  autoRemediate: boolean;
 }
 
 const DEFAULT_CONFIG: OrchestratorConfig = {
   pollIntervalMs: 5000,
   maxConcurrentProjects: 10,
   autoStart: true,
+  warningsCheckIntervalMs: 60000,
+  autoRemediate: true,
 };
 
 /**
@@ -73,10 +84,13 @@ export interface OrchestratorStatus {
 // Module state
 let isRunning = false;
 let orchestratorInterval: NodeJS.Timeout | null = null;
+let warningsInterval: NodeJS.Timeout | null = null;
 let startedAt: Date | null = null;
 let lastPollAt: Date | null = null;
 let totalWorkAssigned = 0;
+let totalRemediationsAttempted = 0;
 let config: OrchestratorConfig = { ...DEFAULT_CONFIG };
+let cachedWarningsSummary: Map<string, SystemWarningsSummary> = new Map();
 
 /**
  * Start the orchestrator
@@ -91,16 +105,22 @@ export async function startOrchestrator(customConfig?: Partial<OrchestratorConfi
   isRunning = true;
   startedAt = new Date();
   totalWorkAssigned = 0;
+  totalRemediationsAttempted = 0;
+  cachedWarningsSummary.clear();
 
   logger.info('[Orchestrator] Starting autonomous orchestration loop', {
     pollIntervalMs: config.pollIntervalMs,
     maxConcurrentProjects: config.maxConcurrentProjects,
+    warningsCheckIntervalMs: config.warningsCheckIntervalMs,
+    autoRemediate: config.autoRemediate,
   });
 
   await logHealthEvent('orchestrator_started', {
     config: {
       pollIntervalMs: config.pollIntervalMs,
       maxConcurrentProjects: config.maxConcurrentProjects,
+      warningsCheckIntervalMs: config.warningsCheckIntervalMs,
+      autoRemediate: config.autoRemediate,
     },
   });
 
@@ -109,8 +129,14 @@ export async function startOrchestrator(customConfig?: Partial<OrchestratorConfi
     void orchestrationCycle();
   }, config.pollIntervalMs);
 
+  // Start the warnings check loop
+  warningsInterval = setInterval(() => {
+    void warningsCheckCycle();
+  }, config.warningsCheckIntervalMs);
+
   // Run immediately on start
   void orchestrationCycle();
+  void warningsCheckCycle();
 }
 
 /**
@@ -129,14 +155,21 @@ export async function stopOrchestrator(): Promise<void> {
     orchestratorInterval = null;
   }
 
+  if (warningsInterval) {
+    clearInterval(warningsInterval);
+    warningsInterval = null;
+  }
+
   isRunning = false;
 
   await logHealthEvent('orchestrator_stopped', {
     totalWorkAssigned,
+    totalRemediationsAttempted,
     runDurationMs: startedAt ? Date.now() - startedAt.getTime() : 0,
   });
 
   startedAt = null;
+  cachedWarningsSummary.clear();
 }
 
 /**
@@ -656,4 +689,243 @@ export async function resumePausedProjectsForOrg(orgId: string): Promise<number>
   }
 
   return result.length;
+}
+
+/**
+ * Warnings check cycle - runs every warningsCheckIntervalMs
+ * Checks for system issues and attempts auto-remediation
+ */
+async function warningsCheckCycle(): Promise<void> {
+  if (!isRunning) return;
+
+  try {
+    // Get all unique org IDs from active projects
+    const db = getDb();
+    const { projects } = await import('../db/schema/index.js');
+
+    const orgIds = await db
+      .selectDistinct({ orgId: projects.orgId })
+      .from(projects)
+      .where(eq(projects.status, 'active'));
+
+    // Check warnings for each org
+    for (const { orgId } of orgIds) {
+      try {
+        const summary = await getSystemWarnings(orgId);
+        cachedWarningsSummary.set(orgId, summary);
+
+        // Log warnings if any
+        if (summary.criticalCount > 0) {
+          logger.warn('[Orchestrator] Critical warnings detected', {
+            orgId,
+            criticalCount: summary.criticalCount,
+            totalWarnings: summary.totalWarnings,
+          });
+
+          // Attempt auto-remediation for critical issues
+          if (config.autoRemediate) {
+            await autoRemediateWarnings(orgId, summary);
+          }
+        } else if (summary.warningCount > 0) {
+          logger.info('[Orchestrator] Warnings detected', {
+            orgId,
+            warningCount: summary.warningCount,
+          });
+
+          // Attempt auto-remediation for warnings too
+          if (config.autoRemediate) {
+            await autoRemediateWarnings(orgId, summary);
+          }
+        }
+      } catch (error) {
+        logger.error('[Orchestrator] Error checking warnings for org', {
+          orgId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  } catch (error) {
+    logger.error('[Orchestrator] Warnings check cycle error', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * Auto-remediate warnings that can be fixed automatically
+ */
+async function autoRemediateWarnings(
+  orgId: string,
+  summary: SystemWarningsSummary
+): Promise<void> {
+  for (const warning of summary.warnings) {
+    try {
+      const remediated = await attemptAutoRemediation(warning);
+      if (remediated) {
+        totalRemediationsAttempted++;
+        logger.info('[Orchestrator] Auto-remediated warning', {
+          warningId: warning.id,
+          warningType: warning.type,
+          orgId,
+        });
+
+        await logHealthEvent('auto_remediation_succeeded', {
+          orgId,
+          warningId: warning.id,
+          warningType: warning.type,
+          entityType: warning.affectedEntity.type,
+          entityId: warning.affectedEntity.id,
+        });
+      }
+    } catch (error) {
+      logger.error('[Orchestrator] Auto-remediation failed', {
+        warningId: warning.id,
+        warningType: warning.type,
+        error: error instanceof Error ? error.message : String(error),
+      });
+
+      await logHealthEvent('auto_remediation_failed', {
+        orgId,
+        warningId: warning.id,
+        warningType: warning.type,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
+
+/**
+ * Attempt to auto-remediate a specific warning
+ * Returns true if remediation was successful or attempted
+ */
+async function attemptAutoRemediation(warning: SystemWarning): Promise<boolean> {
+  switch (warning.type) {
+    case 'stuck_run': {
+      // Recover stuck runs automatically
+      const runId = warning.affectedEntity.id;
+      const result = await recoverStuckRun(runId);
+      return result.success;
+    }
+
+    case 'orchestration_paused': {
+      // Check if the pause reason was credentials - if credentials are now valid, resume
+      const projectId = warning.affectedEntity.id;
+      const pausedReason = warning.metadata.pausedReason as string | undefined;
+
+      // Only auto-resume if paused due to credentials and we can verify credentials are now valid
+      if (pausedReason?.includes('credential') || pausedReason?.includes('Credential')) {
+        // The resumePausedProjectsForOrg handles this when credentials are uploaded
+        // For now, just log - actual resume happens via credential upload flow
+        logger.info('[Orchestrator] Paused project detected, waiting for credential refresh', {
+          projectId,
+          pausedReason,
+        });
+        return false;
+      }
+
+      return false;
+    }
+
+    case 'credential_expired':
+    case 'credential_expiring': {
+      // Cannot auto-remediate - requires user action
+      // But we can pause affected projects to prevent failed runs
+      const orgId = warning.affectedEntity.id;
+
+      if (warning.type === 'credential_expired') {
+        await pauseProjectsForOrg(orgId, 'Claude credentials expired - please refresh in Settings');
+        return true; // Pausing is a form of remediation
+      }
+      return false;
+    }
+
+    case 'blocked_story':
+    case 'no_agents_assigned':
+    case 'github_access_denied':
+    case 'project_stalled': {
+      // Cannot auto-remediate - requires user action
+      return false;
+    }
+
+    default:
+      return false;
+  }
+}
+
+/**
+ * Pause all projects for an organization (e.g., when credentials expire)
+ */
+async function pauseProjectsForOrg(orgId: string, reason: string): Promise<number> {
+  const db = getDb();
+  const { projects } = await import('../db/schema/index.js');
+
+  // Find all active projects for this org
+  const orgProjects = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.orgId, orgId));
+
+  if (orgProjects.length === 0) {
+    return 0;
+  }
+
+  const projectIds = orgProjects.map(p => p.id);
+
+  // Pause all active orchestrations for these projects
+  const result = await db
+    .update(projectOrchestration)
+    .set({
+      status: 'paused',
+      pausedReason: reason,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        inArray(projectOrchestration.projectId, projectIds),
+        eq(projectOrchestration.status, 'active')
+      )
+    )
+    .returning();
+
+  if (result.length > 0) {
+    logger.warn('[Orchestrator] Paused projects due to issue', {
+      orgId,
+      pausedCount: result.length,
+      reason,
+    });
+
+    await logHealthEvent('projects_auto_paused', {
+      orgId,
+      pausedCount: result.length,
+      reason,
+      projectIds: result.map(r => r.projectId),
+    });
+  }
+
+  return result.length;
+}
+
+/**
+ * Get cached warnings summary for an org
+ * Used by API endpoints to get quick access without re-querying
+ */
+export function getCachedWarnings(orgId: string): SystemWarningsSummary | null {
+  return cachedWarningsSummary.get(orgId) ?? null;
+}
+
+/**
+ * Get warnings for an org (fetches fresh if not cached or stale)
+ */
+export async function getWarningsForOrg(orgId: string): Promise<SystemWarningsSummary> {
+  const cached = cachedWarningsSummary.get(orgId);
+
+  // Return cached if less than 30 seconds old
+  if (cached && Date.now() - cached.lastCheckedAt.getTime() < 30000) {
+    return cached;
+  }
+
+  // Fetch fresh
+  const fresh = await getSystemWarnings(orgId);
+  cachedWarningsSummary.set(orgId, fresh);
+  return fresh;
 }

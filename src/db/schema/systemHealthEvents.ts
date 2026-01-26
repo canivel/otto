@@ -26,6 +26,10 @@ export const healthEventTypeEnum = pgEnum('health_event_type', [
   'priority_changed',
   'agent_assigned',
   'work_picked',
+  // Auto-remediation events
+  'auto_remediation_succeeded',
+  'auto_remediation_failed',
+  'projects_auto_paused',
 ]);
 
 /**
