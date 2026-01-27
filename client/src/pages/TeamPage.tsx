@@ -3,7 +3,7 @@
  * Manages organization members, roles, and invitations using Clerk
  */
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   useOrganization,
   useAuth,
@@ -204,15 +204,23 @@ export function TeamPage() {
   const isOwner = currentUserRole === 'org:owner' || currentUserRole === 'owner'
   const canManageMembers = isAdmin || isOwner
 
-  // Fetch members
+  // Use ref to store organization for stable callbacks
+  const organizationRef = useRef(organization)
+  organizationRef.current = organization
+
+  // Track the last fetched org ID to prevent duplicate fetches
+  const lastFetchedOrgIdRef = useRef<string | null>(null)
+
+  // Fetch members - using ref to avoid dependency on organization object
   const fetchMembers = useCallback(async () => {
-    if (!organization) return
+    const org = organizationRef.current
+    if (!org) return
 
     setIsLoadingMembers(true)
     setError(null)
 
     try {
-      const membershipList = await organization.getMemberships()
+      const membershipList = await org.getMemberships()
       const memberData: Member[] = membershipList.data.map((m: OrganizationMembershipResource) => ({
         id: m.id,
         userId: m.publicUserData?.userId ?? '',
@@ -230,16 +238,17 @@ export function TeamPage() {
     } finally {
       setIsLoadingMembers(false)
     }
-  }, [organization])
+  }, [])
 
-  // Fetch invitations
+  // Fetch invitations - using ref to avoid dependency on organization object
   const fetchInvitations = useCallback(async () => {
-    if (!organization) return
+    const org = organizationRef.current
+    if (!org) return
 
     setIsLoadingInvitations(true)
 
     try {
-      const invitationList = await organization.getInvitations()
+      const invitationList = await org.getInvitations()
       const invitationData: Invitation[] = invitationList.data
         .filter((inv: OrganizationInvitationResource) => inv.status === 'pending')
         .map((inv: OrganizationInvitationResource) => ({
@@ -257,25 +266,28 @@ export function TeamPage() {
     } finally {
       setIsLoadingInvitations(false)
     }
-  }, [organization])
+  }, [])
 
-  // Load data when organization is available
+  // Load data when organization ID changes (not when object reference changes)
+  const orgId = organization?.id
   useEffect(() => {
-    if (isOrgLoaded && organization) {
+    if (isOrgLoaded && orgId && orgId !== lastFetchedOrgIdRef.current) {
+      lastFetchedOrgIdRef.current = orgId
       fetchMembers()
       fetchInvitations()
     }
-  }, [isOrgLoaded, organization, fetchMembers, fetchInvitations])
+  }, [isOrgLoaded, orgId, fetchMembers, fetchInvitations])
 
   // Invite member
   const handleInviteMember = async () => {
-    if (!organization || !inviteEmail.trim()) return
+    const org = organizationRef.current
+    if (!org || !inviteEmail.trim()) return
 
     setIsInviting(true)
     setError(null)
 
     try {
-      await organization.inviteMember({
+      await org.inviteMember({
         emailAddress: inviteEmail.trim(),
         role: inviteRole,
       })
@@ -297,13 +309,14 @@ export function TeamPage() {
 
   // Change member role
   const handleChangeRole = async () => {
-    if (!organization || !memberToChangeRole) return
+    const org = organizationRef.current
+    if (!org || !memberToChangeRole) return
 
     setIsChangingRole(true)
     setError(null)
 
     try {
-      await organization.updateMember({
+      await org.updateMember({
         userId: memberToChangeRole.userId,
         role: newRole,
       })
@@ -326,13 +339,14 @@ export function TeamPage() {
 
   // Remove member
   const handleRemoveMember = async () => {
-    if (!organization || !memberToRemove) return
+    const org = organizationRef.current
+    if (!org || !memberToRemove) return
 
     setIsRemoving(true)
     setError(null)
 
     try {
-      await organization.removeMember(memberToRemove.userId)
+      await org.removeMember(memberToRemove.userId)
 
       // Refresh members
       await fetchMembers()
@@ -372,14 +386,15 @@ export function TeamPage() {
 
   // Resend invitation
   const handleResendInvitation = async (invitation: Invitation) => {
-    if (!organization || !invitation._resource) return
+    const org = organizationRef.current
+    if (!org || !invitation._resource) return
 
     setError(null)
 
     try {
       // Revoke and re-invite
       await invitation._resource.revoke()
-      await organization.inviteMember({
+      await org.inviteMember({
         emailAddress: invitation.emailAddress,
         role: invitation.role as MemberRole,
       })

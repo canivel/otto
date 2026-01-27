@@ -1,12 +1,98 @@
-# Otto Agent
+<div align="center">
 
-![Otto](otto.png)
+# 🤖 Otto Agent
 
-**[ottoagent.dev](https://ottoagent.dev)** - The autonomous coding agent platform.
+**The Autonomous Coding Agent Platform**
 
-Otto Agent enables teams to run AI coding agents at scale. It provides a web dashboard, REST API, and Kubernetes-based agent execution.
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Kubernetes](https://img.shields.io/badge/Kubernetes-Ready-326CE5?logo=kubernetes&logoColor=white)](https://kubernetes.io/)
+[![License](https://img.shields.io/badge/License-Proprietary-red)](LICENSE)
+
+[Website](https://ottoagent.dev) • [Documentation](docs/) • [API Reference](docs/api.md)
+
+</div>
+
+---
+
+Otto Agent enables teams to run AI coding agents at scale. It provides a web dashboard, REST API, Kubernetes-based agent execution, and a fully autonomous multi-agent orchestration system.
 
 > **Note:** This is a private, closed-source project.
+
+## Screenshots
+
+<details>
+<summary><b>📊 Dashboard</b> - Organization overview with project stats, story progress, and recent activity</summary>
+
+![Dashboard](screenshots/dashboard.png)
+
+</details>
+
+<details>
+<summary><b>📋 Project Overview</b> - Project details with runs, stories, and real-time progress tracking</summary>
+
+![Project Overview](screenshots/project-overview.png)
+
+</details>
+
+<details>
+<summary><b>📝 Stories Kanban</b> - Visual story board with drag-and-drop status management</summary>
+
+![Stories Kanban](screenshots/stories-kanban.png)
+
+</details>
+
+<details>
+<summary><b>🤖 Agents & Orchestration</b> - Multi-agent pool management with real-time work assignments</summary>
+
+![Agents Orchestration](screenshots/agents-orchestration.png)
+
+</details>
+
+<details>
+<summary><b>🚀 Deployment Configuration</b> - Multi-provider deployment setup with auto-detection</summary>
+
+![Deployment Config](screenshots/deployment-config.png)
+
+</details>
+
+<details>
+<summary><b>💚 System Health</b> - Health monitoring with stuck run detection and auto-recovery</summary>
+
+![System Health](screenshots/system-health.png)
+
+</details>
+
+<details>
+<summary><b>💳 Billing</b> - Usage tracking, token consumption, and cost estimation</summary>
+
+![Billing](screenshots/billing.png)
+
+</details>
+
+<details>
+<summary><b>⚙️ Settings</b> - Claude authentication and credential management</summary>
+
+![Settings](screenshots/settings-claude-auth.png)
+
+</details>
+
+<details>
+<summary><b>📚 API Documentation</b> - Interactive Swagger API explorer</summary>
+
+![API Docs](screenshots/api-docs.png)
+
+</details>
+
+<details>
+<summary><b>✨ PRD Generation</b> - AI-powered Product Requirements Document generation</summary>
+
+![PRD Generation](screenshots/prd-generation.png)
+
+</details>
 
 ## Architecture
 
