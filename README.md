@@ -48,7 +48,7 @@ Otto Agent enables teams to run AI coding agents at scale. It provides a web das
 
 ## Autonomous Orchestration
 
-Otto features a fully autonomous multi-agent orchestration system that enables 24/7 continuous development without human intervention.
+Otto features a fully autonomous multi-agent orchestration system that enables 24/7 continuous development without human intervention. The system is designed to be **self-healing** and **proactive**, automatically detecting and fixing issues to keep projects running continuously.
 
 ### Key Features
 
@@ -56,8 +56,10 @@ Otto features a fully autonomous multi-agent orchestration system that enables 2
 - **Dynamic Agent Assignment** - Selects the best agent type (PM, Backend, Frontend, DevOps) per story
 - **PM Validation** - PM agent validates completed work against acceptance criteria
 - **Auto-Reopening** - Stories failing validation are reopened with feedback for retry
+- **Self-Healing State Management** - Automatically detects and fixes stale orchestration state
 - **Health Monitoring** - Detects stuck runs and automatically recovers
 - **Priority Management** - Work is processed by priority with dependency awareness
+- **System Warnings** - Proactive detection of issues with auto-remediation
 
 ### Architecture
 
@@ -66,6 +68,7 @@ Otto features a fully autonomous multi-agent orchestration system that enables 2
 │  ORCHESTRATOR SERVICE (runs continuously)                       │
 │  ┌─────────────────────────────────────────────────────────────┐│
 │  │ Work Picker Loop (every 5s)                                 ││
+│  │  0. Validate & fix stale activeRunCount (self-healing)      ││
 │  │  1. Find active projects with capacity                      ││
 │  │  2. Select next story by priority + dependencies            ││
 │  │  3. Assign appropriate agent type                           ││
@@ -75,10 +78,35 @@ Otto features a fully autonomous multi-agent orchestration system that enables 2
 │  │ Health Monitor (every 60s)                                  ││
 │  │  1. Detect stuck runs (no logs for 5+ minutes)              ││
 │  │  2. Recover or retry automatically                          ││
-│  │  3. Log health events for monitoring                        ││
+│  │  3. Check system warnings across all orgs                   ││
+│  │  4. Auto-remediate issues when possible                     ││
+│  │  5. Log health events for monitoring                        ││
 │  └─────────────────────────────────────────────────────────────┘│
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+### Self-Healing Capabilities
+
+The orchestrator includes automatic self-healing to ensure continuous operation:
+
+| Issue | Detection | Auto-Fix |
+|-------|-----------|----------|
+| **Stale Run Count** | Every 5s: compares `activeRunCount` to actual running runs | Resets count to actual value, clearing blockage |
+| **Stuck Runs** | Every 60s: detects runs with no activity for 5+ minutes | Retries run or marks as failed |
+| **Expired Credentials** | Every 60s: checks credential expiration | Pauses affected projects until credentials refreshed |
+| **Orphan Pods** | Periodic cleanup: finds pods without active runs | Deletes orphaned Kubernetes pods |
+
+### Health Events
+
+All self-healing actions are logged as health events for monitoring:
+
+| Event Type | Description |
+|------------|-------------|
+| `stale_run_count_fixed` | Detected and corrected a stale activeRunCount |
+| `stuck_run_detected` | A run was identified as stuck |
+| `recovery_succeeded` | Successfully recovered a stuck run |
+| `auto_remediation_succeeded` | Auto-fix applied successfully |
+| `projects_auto_paused` | Projects paused due to credential issues |
 
 ### Orchestration API
 
@@ -89,6 +117,7 @@ Otto features a fully autonomous multi-agent orchestration system that enables 2
 | `POST /api/orchestration/projects/:id/pause` | Pause project orchestration |
 | `GET /api/orchestration/agents/workload` | Get agent workload summary |
 | `GET /api/orchestration/agents/active-work` | Get current active work assignments |
+| `GET /api/system-health/warnings/:orgId` | Get system warnings for organization |
 
 ### Agent Types
 
@@ -100,6 +129,48 @@ Otto features a fully autonomous multi-agent orchestration system that enables 2
 | `devops_engineer` | CI/CD, infrastructure, deployment |
 | `qa_engineer` | Testing, quality assurance |
 | `architect` | System design, architecture decisions |
+
+## Deployment Integration
+
+Otto includes a comprehensive deployment integration system that enables automatic deployment of projects to cloud providers.
+
+### Supported Providers
+
+| Provider | Type | Purpose |
+|----------|------|---------|
+| **Vercel** | PaaS | Frontend hosting, serverless functions |
+| **Railway** | PaaS | Full-stack apps, databases |
+| **Supabase** | BaaS | Database, auth, storage |
+| **Clerk** | Auth | Modern authentication |
+| **AWS ECS** | Container | Scalable container hosting |
+| **AWS Lambda** | Serverless | Serverless functions |
+| **AWS S3+CloudFront** | Static | Static site hosting with CDN |
+| **GCP Cloud Run** | Container | Serverless containers |
+| **GCP Firebase** | BaaS | Full-stack with Firestore |
+| **Azure App Service** | Container | Container hosting |
+| **Azure Static Web Apps** | Static | Static sites with serverless API |
+
+### Features
+
+- **Auto-Detection** - Automatically detects project type and recommends providers from PRD
+- **Multi-Provider** - Configure different providers for hosting, database, auth, storage
+- **Environment Management** - Manage Dev, Staging, and Production environments
+- **Environment Variables** - Automatic env var suggestions based on selected providers
+- **Encrypted Secrets** - AES-256-GCM encryption for all credentials
+- **Preview Deployments** - Auto-deploy preview environments for PRs
+
+### Provider Selection by Purpose
+
+| Purpose | Recommended | Alternatives |
+|---------|-------------|--------------|
+| **Hosting** | Vercel (frontend), Railway (backend) | AWS ECS, GCP Cloud Run, Azure |
+| **Database** | Supabase, Railway | Firebase, AWS RDS |
+| **Authentication** | Clerk | Supabase Auth, Firebase Auth |
+| **Storage** | Supabase Storage | AWS S3, Firebase Storage |
+| **Serverless** | Vercel Functions | AWS Lambda, GCP Functions |
+| **Payments** | Stripe | - |
+
+See [docs/deployment.md](docs/deployment.md) for full deployment configuration details.
 
 ## Quick Start
 

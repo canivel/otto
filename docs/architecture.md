@@ -256,3 +256,189 @@ Kubernetes-based agent execution:
 - Per-user and per-organization limits
 - Tiered limits based on subscription
 - Redis-backed for distributed enforcement
+
+## Orchestration System
+
+Otto includes a fully autonomous multi-agent orchestration system that manages work assignment, health monitoring, and self-healing.
+
+### Orchestrator Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    ORCHESTRATOR SERVICE                                  │
+│                                                                          │
+│  ┌────────────────────────────────────────────────────────────────────┐ │
+│  │ Main Loop (every 5 seconds)                                        │ │
+│  │                                                                    │ │
+│  │  ┌──────────────────┐    ┌──────────────────┐    ┌──────────────┐ │ │
+│  │  │ Validate State   │───►│ Find Work        │───►│ Assign Agent │ │ │
+│  │  │ (self-healing)   │    │ (by priority)    │    │ (by type)    │ │ │
+│  │  └──────────────────┘    └──────────────────┘    └──────────────┘ │ │
+│  │           │                      │                      │         │ │
+│  │           ▼                      ▼                      ▼         │ │
+│  │  ┌──────────────────┐    ┌──────────────────┐    ┌──────────────┐ │ │
+│  │  │ Fix stale counts │    │ Check deps       │    │ Create run   │ │ │
+│  │  │ Reset if needed  │    │ Skip blocked     │    │ Enqueue job  │ │ │
+│  │  └──────────────────┘    └──────────────────┘    └──────────────┘ │ │
+│  └────────────────────────────────────────────────────────────────────┘ │
+│                                                                          │
+│  ┌────────────────────────────────────────────────────────────────────┐ │
+│  │ Health Monitor Loop (every 60 seconds)                             │ │
+│  │                                                                    │ │
+│  │  ┌──────────────────┐    ┌──────────────────┐    ┌──────────────┐ │ │
+│  │  │ Check Warnings   │───►│ Auto-Remediate   │───►│ Log Events   │ │ │
+│  │  │ (all orgs)       │    │ (if possible)    │    │ (for audit)  │ │ │
+│  │  └──────────────────┘    └──────────────────┘    └──────────────┘ │ │
+│  └────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Self-Healing Mechanism
+
+The orchestrator validates and fixes stale state on every cycle:
+
+```typescript
+// Every 5 seconds:
+1. Query all active orchestrations with activeRunCount > 0
+2. For each, count actual pending/running runs in database
+3. If counts don't match:
+   - Log warning with stale vs actual count
+   - Update activeRunCount to correct value
+   - Clear currentRunId if no runs active
+   - Log health event for monitoring
+```
+
+This prevents projects from becoming permanently stuck if a run completes but the count decrement fails.
+
+### Health Events
+
+All system events are logged to `system_health_events` table:
+
+| Event Type | Trigger | Details |
+|------------|---------|---------|
+| `orchestrator_started` | Server boot | Config settings |
+| `orchestrator_stopped` | Graceful shutdown | Run stats |
+| `work_picked` | New run assigned | Story, agent type, priority |
+| `stale_run_count_fixed` | State mismatch detected | Stale vs actual count |
+| `stuck_run_detected` | Run inactive 5+ minutes | Run ID, duration |
+| `recovery_succeeded` | Stuck run recovered | Recovery method |
+| `recovery_failed` | Recovery unsuccessful | Error details |
+| `auto_remediation_succeeded` | Auto-fix applied | Warning type |
+| `projects_auto_paused` | Credentials expired | Affected projects |
+
+### Orchestration Tables
+
+| Table | Purpose |
+|-------|---------|
+| `project_orchestration` | Per-project orchestration state |
+| `agents` | Agent definitions (type, capabilities) |
+| `project_agents` | Agent assignments to projects |
+| `agent_work_assignments` | Current work assignments |
+| `system_health_events` | Health event log |
+
+## Deployment Integration
+
+Otto supports deploying user projects to cloud providers.
+
+### Deployment Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    DEPLOYMENT SYSTEM                                     │
+│                                                                          │
+│  ┌───────────────────┐                                                  │
+│  │ deployment_       │  Organization-level credentials                  │
+│  │ providers         │  (AES-256-GCM encrypted)                         │
+│  └─────────┬─────────┘                                                  │
+│            │                                                             │
+│            ▼                                                             │
+│  ┌───────────────────┐                                                  │
+│  │ project_          │  Per-project deployment config                   │
+│  │ deployments       │  (provider, type, auto-deploy settings)          │
+│  └─────────┬─────────┘                                                  │
+│            │                                                             │
+│            ▼                                                             │
+│  ┌───────────────────┐  ┌───────────────────┐  ┌───────────────────┐   │
+│  │ development       │  │ staging           │  │ production        │   │
+│  │ environment       │  │ environment       │  │ environment       │   │
+│  └─────────┬─────────┘  └─────────┬─────────┘  └─────────┬─────────┘   │
+│            │                      │                      │              │
+│            ▼                      ▼                      ▼              │
+│  ┌───────────────────┐  ┌───────────────────┐  ┌───────────────────┐   │
+│  │ deployment_       │  │ deployment_       │  │ deployment_       │   │
+│  │ secrets           │  │ secrets           │  │ secrets           │   │
+│  │ (encrypted)       │  │ (encrypted)       │  │ (encrypted)       │   │
+│  └───────────────────┘  └───────────────────┘  └───────────────────┘   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Provider Abstraction
+
+All providers implement a common interface:
+
+```typescript
+interface DeploymentProvider {
+  name: string;
+  type: DeploymentProviderType;
+  supportedProjectTypes: ProjectType[];
+
+  deploy(options: DeployOptions): Promise<DeployResult>;
+  getStatus(deploymentId: string): Promise<DeploymentStatus>;
+  getLogs(deploymentId: string): Promise<string>;
+  rollback(environmentId: string, targetDeploymentId: string): Promise<DeployResult>;
+  cancel(deploymentId: string): Promise<boolean>;
+  testCredentials(): Promise<boolean>;
+}
+```
+
+### Supported Providers
+
+| Provider | Type | Project Types |
+|----------|------|---------------|
+| Vercel | PaaS | frontend, fullstack, static |
+| Railway | PaaS | backend, fullstack, api |
+| Supabase | BaaS | backend (database/auth) |
+| Clerk | Auth | frontend, fullstack (auth) |
+| AWS ECS | Container | backend, api |
+| AWS Lambda | Serverless | api, serverless |
+| AWS S3+CloudFront | Static | frontend, static |
+| GCP Cloud Run | Container | backend, api |
+| GCP Firebase | BaaS | fullstack |
+| Azure App Service | Container | backend, api |
+| Azure Static Web Apps | Static | frontend, static |
+
+### Deployment Tables
+
+| Table | Purpose |
+|-------|---------|
+| `deployment_providers` | Organization-level provider credentials |
+| `project_deployments` | Per-project deployment configuration |
+| `deployment_environments` | Environment definitions (dev/staging/prod) |
+| `deployment_secrets` | Encrypted environment variables |
+| `deployment_runs` | Deployment history and logs |
+
+### Auto-Deploy Flow
+
+```
+Story Completed
+       │
+       ▼
+┌──────────────────┐
+│ Check auto-deploy│
+│ settings         │
+└────────┬─────────┘
+         │
+    ┌────┴────┐
+    │         │
+    ▼         ▼
+Preview    Production
+Deploy     Deploy
+    │         │
+    ▼         ▼
+Preview    Production
+URL        URL
+    │
+    ▼
+PM Agent
+Validates
+```

@@ -569,3 +569,209 @@ curl https://api.otto.dev/metrics
 - [ ] Pod security standards enforced
 - [ ] Audit logging enabled
 - [ ] Backups encrypted
+
+---
+
+## Project Deployment Integration
+
+Otto includes a comprehensive system for deploying user projects to cloud providers. This section covers configuring and using the deployment integration.
+
+### Supported Deployment Providers
+
+Otto supports deploying projects to multiple cloud providers, organized by purpose:
+
+| Provider | Type | Purposes | Best For |
+|----------|------|----------|----------|
+| **Vercel** | PaaS | Hosting, Serverless | Next.js, React, static sites |
+| **Railway** | PaaS | Hosting, Database | Full-stack apps, quick deploys |
+| **Supabase** | BaaS | Database, Auth, Storage | PostgreSQL, real-time apps |
+| **Clerk** | Auth | Authentication | Modern auth with great DX |
+| **AWS ECS** | Container | Hosting | Production containers at scale |
+| **AWS Lambda** | Serverless | Functions | Event-driven backends |
+| **AWS S3+CloudFront** | Static | Hosting, Storage | Static sites with global CDN |
+| **GCP Cloud Run** | Container | Hosting | Serverless containers |
+| **GCP Firebase** | BaaS | Hosting, DB, Auth, Storage | Full Firebase ecosystem |
+| **Azure App Service** | Container | Hosting | Enterprise container hosting |
+| **Azure Static Web Apps** | Static | Hosting | Static sites with Azure Functions |
+
+### Provider Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           PROJECT DEPLOYMENT FLOW                            │
+│                                                                              │
+│  ┌─────────────┐      ┌─────────────┐      ┌─────────────┐                  │
+│  │  PRD Stack  │─────►│  Provider   │─────►│  Deployment │                  │
+│  │  Detection  │      │  Selection  │      │  Config     │                  │
+│  └─────────────┘      └─────────────┘      └──────┬──────┘                  │
+│                                                    │                         │
+│                       ┌────────────────────────────┼────────────────────┐   │
+│                       │                            │                    │   │
+│                       ▼                            ▼                    ▼   │
+│               ┌─────────────┐              ┌─────────────┐      ┌──────────┐│
+│               │  Hosting    │              │  Database   │      │   Auth   ││
+│               │  Provider   │              │  Provider   │      │ Provider ││
+│               │ (Vercel)    │              │ (Supabase)  │      │ (Clerk)  ││
+│               └──────┬──────┘              └──────┬──────┘      └────┬─────┘│
+│                      │                            │                  │      │
+│                      └────────────────────────────┴──────────────────┘      │
+│                                          │                                   │
+│                                          ▼                                   │
+│                               ┌─────────────────────┐                       │
+│                               │  Environment Vars   │                       │
+│                               │  (auto-suggested)   │                       │
+│                               └─────────────────────┘                       │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Database Schema
+
+The deployment system uses these tables:
+
+| Table | Purpose |
+|-------|---------|
+| `deployment_providers` | Organization-level provider credentials (encrypted) |
+| `project_deployments` | Per-project deployment configuration |
+| `deployment_environments` | Environment definitions (dev/staging/prod) |
+| `deployment_secrets` | Encrypted environment variables per environment |
+| `deployment_runs` | Deployment history and logs |
+
+### Configuring Provider Credentials
+
+Provider credentials are stored encrypted at the organization level:
+
+```bash
+# API: Add a deployment provider
+POST /api/deployment-providers
+Content-Type: application/json
+X-Organization-Id: org_xxxxx
+
+{
+  "provider": "vercel",
+  "name": "Production Vercel",
+  "credentials": {
+    "token": "your_vercel_api_token",
+    "teamId": "team_optional"
+  }
+}
+```
+
+### Provider Credential Requirements
+
+| Provider | Required Credentials |
+|----------|---------------------|
+| **Vercel** | `token` (API token), `teamId` (optional) |
+| **Railway** | `token` (API token) |
+| **Supabase** | `accessToken`, `refreshToken` (optional), `organizationId` (optional) |
+| **Clerk** | `secretKey`, `publishableKey` |
+| **AWS (all)** | `accessKeyId`, `secretAccessKey`, `region`, `roleArn` (optional) |
+| **GCP (all)** | `projectId`, `clientEmail`, `privateKey`, `region` (optional) |
+| **Azure (all)** | `subscriptionId`, `tenantId`, `clientId`, `clientSecret`, `resourceGroup` (optional) |
+
+### Environment Variables by Provider
+
+The system automatically suggests environment variables based on selected providers:
+
+#### Clerk (Authentication)
+```bash
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_xxx    # Required
+CLERK_SECRET_KEY=sk_live_xxx                      # Required
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in           # Optional
+NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up           # Optional
+```
+
+#### Supabase (Database/Auth/Storage)
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co # Required
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbG...          # Required
+SUPABASE_SERVICE_ROLE_KEY=eyJhbG...              # Optional (backend)
+DATABASE_URL=postgresql://user:pass@host/db       # Required
+```
+
+#### Stripe (Payments)
+```bash
+STRIPE_SECRET_KEY=sk_live_xxx                    # Required
+STRIPE_PUBLISHABLE_KEY=pk_live_xxx               # Required
+STRIPE_WEBHOOK_SECRET=whsec_xxx                  # Optional
+```
+
+#### AWS
+```bash
+AWS_ACCESS_KEY_ID=AKIA...                        # Required
+AWS_SECRET_ACCESS_KEY=xxx                        # Required
+AWS_REGION=us-east-1                             # Required
+AWS_S3_BUCKET=my-app-bucket                      # For S3/CloudFront
+```
+
+#### GCP
+```bash
+GCP_PROJECT_ID=my-project-123                    # Required
+GCP_SERVICE_ACCOUNT_KEY={"type":"service_account"...}  # Required
+GCP_REGION=us-central1                           # Required
+```
+
+#### Firebase
+```bash
+FIREBASE_API_KEY=xxx                             # Required
+FIREBASE_AUTH_DOMAIN=my-app.firebaseapp.com      # Required
+FIREBASE_PROJECT_ID=my-app-12345                 # Required
+FIREBASE_STORAGE_BUCKET=my-app.appspot.com       # Optional
+```
+
+### Project Type Detection
+
+Otto automatically detects project type from the PRD and recommends appropriate providers:
+
+| Detected Type | Characteristics | Recommended Providers |
+|--------------|-----------------|----------------------|
+| **frontend** | React, Vue, Angular | Vercel (hosting), Clerk (auth) |
+| **backend** | Express, FastAPI, Go | Railway (hosting), Supabase (database) |
+| **fullstack** | Next.js, Remix | Vercel (hosting), Supabase (database), Clerk (auth) |
+| **static** | HTML, Hugo, Jekyll | Vercel or AWS S3+CloudFront |
+| **api** | REST/GraphQL API only | Railway or AWS Lambda |
+
+### Deployment API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/deployment-providers` | GET | List organization providers |
+| `/api/deployment-providers` | POST | Add provider credentials |
+| `/api/deployment-providers/:id` | PATCH | Update provider |
+| `/api/deployment-providers/:id` | DELETE | Remove provider |
+| `/api/deployment-providers/:id/test` | POST | Test credentials |
+| `/api/projects/:id/deployment` | GET | Get project deployment config |
+| `/api/projects/:id/deployment` | POST | Create/update deployment config |
+| `/api/projects/:id/deployment/detect` | GET | Auto-detect project type |
+| `/api/projects/:id/deployment/environments` | GET | List environments |
+| `/api/projects/:id/deployment/environments` | POST | Create environment |
+| `/api/projects/:id/deployment/environments/:envId/deploy` | POST | Trigger deployment |
+| `/api/projects/:id/deployment/runs` | GET | Deployment history |
+| `/api/projects/:id/deployment/runs/:runId/logs` | GET | Deployment logs |
+
+### Auto-Deploy Configuration
+
+Enable automatic deployments on story completion:
+
+```bash
+# API: Configure auto-deploy
+PATCH /api/projects/:id/deployment
+Content-Type: application/json
+
+{
+  "autoDeployOnMerge": true,
+  "previewEnvironments": true
+}
+```
+
+When enabled:
+1. Story completion triggers a preview deployment
+2. Preview URL is attached to the run for PM validation
+3. Merges to main branch trigger production deployment
+
+### Security Considerations
+
+- **Credential Encryption**: All provider credentials use AES-256-GCM encryption
+- **Environment Isolation**: Secrets are scoped per environment (dev/staging/prod)
+- **Audit Logging**: All deployment actions are logged
+- **Least Privilege**: Recommend using scoped tokens/roles per environment
+- **Secret Rotation**: Support for rotating credentials without downtime

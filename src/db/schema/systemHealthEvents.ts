@@ -26,6 +26,7 @@ export const healthEventTypeEnum = pgEnum('health_event_type', [
   'priority_changed',
   'agent_assigned',
   'work_picked',
+  'stale_run_count_fixed',
   // Auto-remediation events
   'auto_remediation_succeeded',
   'auto_remediation_failed',

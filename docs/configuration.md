@@ -403,3 +403,159 @@ Start services:
 ```bash
 docker-compose up -d
 ```
+
+## Orchestrator Configuration
+
+The orchestrator service manages autonomous work assignment and self-healing.
+
+### Orchestrator Settings
+
+```bash
+# Orchestrator polling interval (ms) - how often to check for work
+ORCHESTRATOR_POLL_INTERVAL_MS=5000          # Default: 5 seconds
+
+# Maximum projects to process per cycle
+ORCHESTRATOR_MAX_CONCURRENT_PROJECTS=10     # Default: 10
+
+# Auto-start orchestrator on server boot
+ORCHESTRATOR_AUTO_START=true                # Default: true
+
+# Warnings check interval (ms) - how often to check system health
+ORCHESTRATOR_WARNINGS_CHECK_INTERVAL_MS=60000  # Default: 60 seconds
+
+# Auto-remediation - automatically fix issues when possible
+ORCHESTRATOR_AUTO_REMEDIATE=true            # Default: true
+```
+
+### Self-Healing Configuration
+
+The orchestrator includes automatic self-healing that runs on every cycle:
+
+| Feature | Default | Description |
+|---------|---------|-------------|
+| Stale run count fix | Always on | Validates `activeRunCount` against actual runs |
+| Stuck run detection | 60s interval | Detects runs with no activity for 5+ min |
+| Auto-recovery | Enabled | Attempts to recover stuck runs |
+| Credential check | 60s interval | Checks for expired Claude credentials |
+| Auto-pause | Enabled | Pauses projects when credentials expire |
+
+### Health Event Types
+
+Events logged to `system_health_events` table:
+
+```typescript
+type HealthEventType =
+  | 'stuck_run_detected'
+  | 'recovery_attempted'
+  | 'recovery_succeeded'
+  | 'recovery_failed'
+  | 'orphan_pod_cleaned'
+  | 'worker_stalled'
+  | 'queue_backed_up'
+  | 'orchestrator_started'
+  | 'orchestrator_stopped'
+  | 'story_reopened'
+  | 'priority_changed'
+  | 'agent_assigned'
+  | 'work_picked'
+  | 'stale_run_count_fixed'
+  | 'auto_remediation_succeeded'
+  | 'auto_remediation_failed'
+  | 'projects_auto_paused';
+```
+
+## Deployment Provider Configuration
+
+Configure deployment providers at the organization level.
+
+### Supported Providers
+
+| Provider Type | Environment Variable Prefix | Description |
+|--------------|----------------------------|-------------|
+| `vercel` | VERCEL_ | Vercel PaaS deployments |
+| `railway` | RAILWAY_ | Railway PaaS deployments |
+| `supabase` | SUPABASE_ | Supabase BaaS |
+| `clerk` | CLERK_ | Clerk authentication |
+| `aws_ecs` | AWS_ | AWS ECS containers |
+| `aws_lambda` | AWS_ | AWS Lambda functions |
+| `aws_s3_cloudfront` | AWS_ | AWS S3 + CloudFront |
+| `gcp_cloud_run` | GCP_ | GCP Cloud Run |
+| `gcp_firebase` | FIREBASE_ | GCP Firebase |
+| `azure_app_service` | AZURE_ | Azure App Service |
+| `azure_static_web_apps` | AZURE_ | Azure Static Web Apps |
+
+### Provider Credentials
+
+Provider credentials are stored encrypted (AES-256-GCM) in the database. Configure the encryption key:
+
+```bash
+# Encryption key for provider credentials (32 bytes, base64 encoded)
+# Generate with: openssl rand -base64 32
+DEPLOYMENT_ENCRYPTION_KEY=your_base64_encoded_32_byte_key
+```
+
+### Provider-Specific Environment Variables
+
+Each provider requires specific environment variables when deploying:
+
+#### Vercel
+```bash
+VERCEL_TOKEN=your_vercel_api_token
+VERCEL_TEAM_ID=team_optional        # Optional for team deployments
+```
+
+#### Railway
+```bash
+RAILWAY_TOKEN=your_railway_api_token
+```
+
+#### Supabase
+```bash
+SUPABASE_ACCESS_TOKEN=your_access_token
+SUPABASE_REFRESH_TOKEN=optional_refresh_token
+SUPABASE_ORGANIZATION_ID=optional_org_id
+```
+
+#### Clerk
+```bash
+CLERK_SECRET_KEY=sk_live_xxx
+CLERK_PUBLISHABLE_KEY=pk_live_xxx
+```
+
+#### AWS (ECS, Lambda, S3+CloudFront)
+```bash
+AWS_ACCESS_KEY_ID=AKIA...
+AWS_SECRET_ACCESS_KEY=your_secret_key
+AWS_REGION=us-east-1
+AWS_ROLE_ARN=arn:aws:iam::...        # Optional role to assume
+```
+
+#### GCP (Cloud Run, Firebase)
+```bash
+GCP_PROJECT_ID=your_project_id
+GCP_CLIENT_EMAIL=service-account@project.iam.gserviceaccount.com
+GCP_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
+GCP_REGION=us-central1
+```
+
+#### Azure (App Service, Static Web Apps)
+```bash
+AZURE_SUBSCRIPTION_ID=your_subscription_id
+AZURE_TENANT_ID=your_tenant_id
+AZURE_CLIENT_ID=your_client_id
+AZURE_CLIENT_SECRET=your_client_secret
+AZURE_RESOURCE_GROUP=optional_resource_group
+```
+
+### Project Environment Variables
+
+These variables are automatically suggested based on provider selection:
+
+| Provider | Variables |
+|----------|-----------|
+| Clerk | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_SIGN_IN_URL`, `NEXT_PUBLIC_CLERK_SIGN_UP_URL` |
+| Supabase | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| Firebase | `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET` |
+| AWS | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET` |
+| GCP | `GCP_PROJECT_ID`, `GCP_SERVICE_ACCOUNT_KEY`, `GCP_REGION` |

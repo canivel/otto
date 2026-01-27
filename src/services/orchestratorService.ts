@@ -186,6 +186,70 @@ export function getOrchestratorStatus(): OrchestratorStatus {
 }
 
 /**
+ * Validate and fix stale activeRunCount values
+ * This prevents projects from being stuck when runs complete but count isn't decremented
+ */
+async function validateAndFixActiveRunCounts(): Promise<void> {
+  const db = getDb();
+
+  try {
+    // Get all active orchestrations with activeRunCount > 0
+    const orchestrations = await db
+      .select()
+      .from(projectOrchestration)
+      .where(
+        and(
+          eq(projectOrchestration.status, 'active'),
+          sql`${projectOrchestration.activeRunCount} > 0`
+        )
+      );
+
+    for (const orch of orchestrations) {
+      // Count actual pending/running runs for this project
+      const actualRunsResult = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.projectId, orch.projectId),
+            inArray(runs.status, ['pending', 'running'])
+          )
+        );
+
+      const actualRunCount = actualRunsResult[0]?.count ?? 0;
+
+      // If counts don't match, fix it
+      if (orch.activeRunCount !== actualRunCount) {
+        logger.warn('[Orchestrator] Detected stale activeRunCount, fixing', {
+          projectId: orch.projectId,
+          staleCount: orch.activeRunCount,
+          actualCount: actualRunCount,
+        });
+
+        await db
+          .update(projectOrchestration)
+          .set({
+            activeRunCount: actualRunCount,
+            currentRunId: actualRunCount === 0 ? null : orch.currentRunId,
+            updatedAt: new Date(),
+          })
+          .where(eq(projectOrchestration.id, orch.id));
+
+        await logHealthEvent('stale_run_count_fixed', {
+          projectId: orch.projectId,
+          staleCount: orch.activeRunCount,
+          actualCount: actualRunCount,
+        });
+      }
+    }
+  } catch (error) {
+    logger.error('[Orchestrator] Error validating active run counts', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
  * Main orchestration cycle - runs every pollIntervalMs
  */
 async function orchestrationCycle(): Promise<void> {
@@ -194,6 +258,9 @@ async function orchestrationCycle(): Promise<void> {
   lastPollAt = new Date();
 
   try {
+    // 0. Validate and fix stale activeRunCount values first
+    await validateAndFixActiveRunCounts();
+
     // 1. Get all active projects
     const activeProjects = await getActiveProjects();
 
