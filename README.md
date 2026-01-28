@@ -262,71 +262,226 @@ See [docs/deployment.md](docs/deployment.md) for full deployment configuration d
 
 ### Prerequisites
 
-- Docker Desktop
-- Node.js 18+
-- Clerk account (free tier) for authentication
+Before running Otto Agent, ensure you have the following installed:
+
+| Requirement | Version | Description |
+|-------------|---------|-------------|
+| **Node.js** | 18+ | JavaScript runtime ([download](https://nodejs.org/)) |
+| **npm** | 9+ | Package manager (comes with Node.js) |
+| **Docker Desktop** | Latest | Container runtime ([download](https://www.docker.com/products/docker-desktop/)) |
+| **Git** | Latest | Version control ([download](https://git-scm.com/)) |
+
+**External Services (required):**
+| Service | Purpose | Sign Up |
+|---------|---------|---------|
+| **Clerk** | Authentication & user management | [clerk.com](https://clerk.com) (free tier available) |
+
+**Optional Services:**
+| Service | Purpose | Sign Up |
+|---------|---------|---------|
+| **GitHub App** | Repository integration | [GitHub Developer Settings](https://github.com/settings/apps) |
+| **Stripe** | Billing & payments | [stripe.com](https://stripe.com) |
+| **AWS S3** | File storage | [aws.amazon.com](https://aws.amazon.com) |
+
+---
 
 ### Installation
 
 ```bash
+# 1. Clone the repository
 git clone <repository-url>
 cd otto
+
+# 2. Install all dependencies (root + client)
 npm install
 ```
 
-### Running Locally
+---
+
+### Running Locally (Step-by-Step)
+
+Otto requires **3 terminal windows** to run all services:
+
+#### Terminal 1: Docker Services (PostgreSQL + Redis)
 
 ```bash
-# 1. Start Docker services (PostgreSQL + Redis)
+# Start the database and cache services
 npm run docker:up
 
-# 2. Copy and configure environment
-cp .env.example .env
-# Edit .env with your Clerk keys from https://clerk.com
+# This starts:
+# - PostgreSQL on port 5433 (not 5432 to avoid conflicts)
+# - Redis on port 6379
 
-# 3. Run database migrations
+# Verify services are running:
+docker ps
+# You should see: otto-postgres and otto-redis containers
+```
+
+#### Terminal 2: Backend API Server
+
+```bash
+# First time only: Set up environment and database
+cp .env.example .env
+# Edit .env with your Clerk keys (see Environment Configuration below)
+
+# Run database migrations
 npm run db:migrate
 
-# 4. Start backend (port 3005)
+# Start the backend server
 npm run dev
 
-# 5. Start frontend (port 5173)
+# Backend runs on http://localhost:3005
+# You should see: "Server running on port 3005"
+```
+
+#### Terminal 3: Frontend Development Server
+
+```bash
+# Start the React frontend
 npm run client:dev
 
-# 6. Open http://localhost:5173
+# Frontend runs on http://localhost:5173
+# You should see: "VITE ready in XXXms"
 ```
+
+#### Open the Application
+
+Once all 3 services are running, open your browser to:
+
+**http://localhost:5173**
+
+---
+
+### Quick Reference Commands
+
+| Command | Description |
+|---------|-------------|
+| `npm run docker:up` | Start PostgreSQL and Redis containers |
+| `npm run docker:down` | Stop containers (data persists) |
+| `npm run dev` | Start backend server (port 3005) |
+| `npm run client:dev` | Start frontend dev server (port 5173) |
+| `npm run db:migrate` | Apply database migrations |
+| `npm run db:studio` | Open Drizzle Studio (database GUI) |
+| `npm run build` | Build for production |
+| `npm test` | Run all tests |
+
+---
 
 ### Environment Configuration
 
-Create a `.env` file in the project root:
+#### Backend Environment (`.env` in project root)
+
+Create a `.env` file in the project root with the following:
 
 ```bash
+# ============================================
+# REQUIRED CONFIGURATION
+# ============================================
+
 # Server
 PORT=3005
 NODE_ENV=development
 
-# Database (Docker Compose)
+# Database (Docker Compose defaults)
 DATABASE_URL=postgresql://otto:otto_dev_password@localhost:5433/otto_cloud
 
-# Authentication (required - get from https://clerk.com)
-CLERK_SECRET_KEY=sk_test_xxxxx
-CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
-
-# Redis
+# Redis (Docker Compose defaults)
 REDIS_URL=redis://localhost:6379
 
-# Optional services
+# Authentication - REQUIRED
+# Get these from https://dashboard.clerk.com
+# 1. Create a new application
+# 2. Go to API Keys in the sidebar
+# 3. Copy the keys below
+CLERK_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+CLERK_PUBLISHABLE_KEY=pk_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# ============================================
+# OPTIONAL CONFIGURATION
+# ============================================
+
+# GitHub Integration (for repository sync)
 GITHUB_APP_ID=
+GITHUB_APP_PRIVATE_KEY=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# Stripe (for billing)
 STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+
+# AWS S3 (for file storage)
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_REGION=us-east-1
 S3_BUCKET=
+
+# LLM Provider Keys (for agent execution)
+ANTHROPIC_API_KEY=
+OPENAI_API_KEY=
+
+# Kubernetes (for production agent execution)
+K8S_NAMESPACE=otto-agents
+K8S_SERVICE_ACCOUNT=otto-agent-runner
 ```
 
-Create `client/.env` for the frontend:
+#### Frontend Environment (`client/.env`)
+
+Create a `client/.env` file:
 
 ```bash
+# API endpoint
 VITE_API_URL=http://localhost:3005
-VITE_CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
+
+# Clerk Publishable Key (same as backend)
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
+
+---
+
+### Troubleshooting
+
+#### Docker Issues
+
+```bash
+# If containers won't start, try:
+docker-compose down -v  # Remove volumes and reset
+npm run docker:up       # Start fresh
+
+# Check container logs:
+docker logs otto-postgres
+docker logs otto-redis
+```
+
+#### Database Issues
+
+```bash
+# Reset database completely:
+docker-compose down -v
+npm run docker:up
+npm run db:migrate
+
+# View database with GUI:
+npm run db:studio
+```
+
+#### Port Conflicts
+
+| Service | Default Port | Alternative |
+|---------|--------------|-------------|
+| Backend | 3005 | Change `PORT` in `.env` |
+| Frontend | 5173 | Vite auto-selects next available |
+| PostgreSQL | 5433 | Change in `docker-compose.yml` |
+| Redis | 6379 | Change in `docker-compose.yml` |
+
+#### Common Errors
+
+| Error | Solution |
+|-------|----------|
+| `CLERK_SECRET_KEY is required` | Add Clerk keys to `.env` file |
+| `Connection refused on port 5433` | Run `npm run docker:up` first |
+| `Redis connection failed` | Ensure Docker is running |
+| `Module not found` | Run `npm install` again |
 
 ## API Reference
 
