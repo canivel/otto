@@ -5,6 +5,7 @@
 
 import { pgTable, uuid, varchar, text, timestamp, pgEnum, index, unique, integer } from 'drizzle-orm/pg-core';
 import { prds } from './prds.js';
+import { featureRequests } from './featureRequests.js';
 
 /**
  * Story status enum
@@ -38,12 +39,15 @@ export const stories = pgTable(
     lastValidatedAt: timestamp('last_validated_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // Link to feature request if story was generated from one
+    featureRequestId: uuid('feature_request_id').references(() => featureRequests.id, { onDelete: 'set null' }),
   },
   (table) => [
     index('stories_prd_id_idx').on(table.prdId),
     index('stories_story_id_idx').on(table.storyId),
     index('stories_status_idx').on(table.status),
     index('stories_priority_status_idx').on(table.status, table.priority),
+    index('stories_feature_request_id_idx').on(table.featureRequestId),
     unique('stories_prd_story_id_unique').on(table.prdId, table.storyId),
   ]
 );

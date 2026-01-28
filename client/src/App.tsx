@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { SignedIn, SignedOut, useAuth, useUser } from '@clerk/clerk-react'
 import { useEffect } from 'react'
+import { Toaster } from 'sonner'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
@@ -140,6 +141,7 @@ function App() {
   return (
     <OrgProvider>
       <AppContent />
+      <Toaster position="top-right" richColors closeButton />
     </OrgProvider>
   )
 }

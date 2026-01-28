@@ -42,9 +42,15 @@ import {
 import { systemHealthRouter, runHealthRouter } from './routes/systemHealth.js';
 import orchestrationRouter from './routes/orchestration.js';
 import { claudeAuthRouter } from './routes/claudeAuth.js';
+import deploymentProvidersRouter from './routes/deploymentProviders.js';
+import projectDeploymentsRouter from './routes/projectDeployments.js';
+import { featureRequestsRouter } from './routes/featureRequests.js';
+import { githubIssueSyncRouter, githubWebhookRouter } from './routes/githubIssueSync.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { createRunWorker, stopRunWorker } from './workers/index.js';
 import { createEvaluationWorker, stopEvaluationWorker } from './workers/evaluationWorker.js';
+import { createFeatureRequestWorker, stopFeatureRequestWorker } from './workers/featureRequestWorker.js';
+import { createPmMonitorWorker, stopPmMonitorWorker, startPmMonitorScheduler } from './workers/pmAgentMonitorWorker.js';
 import { runHealthCheck } from './services/healthMonitorService.js';
 import { startOrchestrator, stopOrchestrator } from './services/orchestratorService.js';
 import { logger } from './utils/logger.js';
@@ -161,6 +167,21 @@ app.use('/api/orchestration', apiRateLimiter, orchestrationRouter);
 // Claude authentication routes (for SaaS users to authenticate Claude CLI)
 app.use('/api/claude-auth', apiRateLimiter, claudeAuthRouter);
 
+// Deployment provider routes (organization-level)
+app.use('/api/deployment-providers', apiRateLimiter, deploymentProvidersRouter);
+
+// Project deployment routes (project-level)
+app.use('/api/projects', apiRateLimiter, projectDeploymentsRouter);
+
+// Feature request routes (project-level)
+app.use('/api/projects/:projectId/feature-requests', apiRateLimiter, featureRequestsRouter);
+
+// GitHub issue sync routes (project-level)
+app.use('/api/projects/:projectId/github-issues', apiRateLimiter, githubIssueSyncRouter);
+
+// GitHub webhooks (no auth - uses signature verification)
+app.use('/api/github/webhooks', githubWebhookRouter);
+
 // 404 handler for unmatched routes (must be after all routes)
 app.use(notFoundHandler);
 
@@ -181,6 +202,15 @@ export async function startServer(): Promise<HttpServer> {
   // Start the evaluation worker to process PM evaluations
   createEvaluationWorker();
   logger.info('Evaluation worker started');
+
+  // Start the feature request worker to process feature requests into stories
+  createFeatureRequestWorker();
+  logger.info('Feature request worker started');
+
+  // Start the PM Agent monitor worker and scheduler
+  createPmMonitorWorker();
+  startPmMonitorScheduler(60000); // Check every minute
+  logger.info('PM Agent monitor worker started (interval: 60s)');
 
   // Start the health check scheduler (runs every 60 seconds)
   healthCheckInterval = setInterval(() => {
@@ -241,6 +271,8 @@ export async function stopServer(): Promise<void> {
   closeRateLimiterRedis();
   await stopRunWorker();
   await stopEvaluationWorker();
+  await stopFeatureRequestWorker();
+  await stopPmMonitorWorker();
   httpServer.close();
 }
 

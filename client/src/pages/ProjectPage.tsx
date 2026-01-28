@@ -39,7 +39,11 @@ import {
   XCircle,
   Users,
   Activity,
+  Cloud,
+  Lightbulb,
 } from 'lucide-react'
+import { DeploymentSettings } from '@/components/deployment'
+import { FeatureRequests } from '@/components/FeatureRequests'
 
 // Types
 interface Project {
@@ -100,9 +104,9 @@ interface RunsResponse {
 }
 
 // Tab type for routing
-type TabValue = 'overview' | 'prd' | 'stories' | 'runs' | 'files' | 'settings'
+type TabValue = 'overview' | 'prd' | 'stories' | 'runs' | 'files' | 'features' | 'deployment' | 'settings'
 
-const VALID_TABS: TabValue[] = ['overview', 'prd', 'stories', 'runs', 'files', 'settings']
+const VALID_TABS: TabValue[] = ['overview', 'prd', 'stories', 'runs', 'files', 'features', 'deployment', 'settings']
 
 // Helper functions
 function formatRelativeTime(dateString: string): string {
@@ -877,6 +881,14 @@ export function ProjectPage() {
             <FolderOpen className="h-4 w-4" />
             Files
           </TabsTrigger>
+          <TabsTrigger value="features" className="gap-2">
+            <Lightbulb className="h-4 w-4" />
+            Features
+          </TabsTrigger>
+          <TabsTrigger value="deployment" className="gap-2">
+            <Cloud className="h-4 w-4" />
+            Deployment
+          </TabsTrigger>
           <TabsTrigger value="settings" className="gap-2">
             <Settings className="h-4 w-4" />
             Settings
@@ -940,6 +952,17 @@ export function ProjectPage() {
 
           <TabsContent value="files">
             <FileBrowser projectId={project.id} />
+          </TabsContent>
+
+          <TabsContent value="features">
+            <FeatureRequests
+              projectId={project.id}
+              hasGitHubRepo={!!project.githubRepoUrl}
+            />
+          </TabsContent>
+
+          <TabsContent value="deployment">
+            <DeploymentSettings projectId={project.id} />
           </TabsContent>
 
           <TabsContent value="settings">
