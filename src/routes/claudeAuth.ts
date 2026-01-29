@@ -311,12 +311,14 @@ async function runOAuthTokenTest(
 
   return new Promise((resolve) => {
     // Set OAuth token as environment variable
+    // Remove ANTHROPIC_API_KEY to ensure we use subscription, not API
     const testEnv = {
       ...process.env,
       CLAUDE_CODE_OAUTH_TOKEN: oauthToken,
       NO_COLOR: '1',
       FORCE_COLOR: '0',
     };
+    delete testEnv.ANTHROPIC_API_KEY;
 
     const claude = spawn('claude', ['-p', testPrompt], {
       shell: true,

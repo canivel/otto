@@ -200,6 +200,8 @@ async function runClaudeCli(
 
     if (oauthToken) {
       env.CLAUDE_CODE_OAUTH_TOKEN = oauthToken;
+      // Remove API key to prevent Claude CLI from using API instead of subscription
+      delete env.ANTHROPIC_API_KEY;
     }
 
     const child = spawn('claude', ['--print'], {

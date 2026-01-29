@@ -419,9 +419,11 @@ async function runClaudeCli(
       FORCE_COLOR: '0',
     };
 
-    // Add OAuth token if available
+    // Add OAuth token if available and remove API key to ensure we use subscription
     if (oauthToken) {
       env.CLAUDE_CODE_OAUTH_TOKEN = oauthToken;
+      // Remove API key to prevent Claude CLI from using API instead of subscription
+      delete env.ANTHROPIC_API_KEY;
     }
 
     // Use claude --print with prompt piped via stdin for large prompts
