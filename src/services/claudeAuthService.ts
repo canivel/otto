@@ -257,8 +257,10 @@ export async function getClaudeCredentialStatus(
       status: claudeCredentials.status,
       userId: claudeCredentials.userId,
       createdAt: claudeCredentials.createdAt,
+      updatedAt: claudeCredentials.updatedAt,
       expiresAt: claudeCredentials.expiresAt,
       lastUsedAt: claudeCredentials.lastUsedAt,
+      oauthToken: claudeCredentials.oauthToken,
     })
     .from(claudeCredentials)
     .where(eq(claudeCredentials.orgId, orgId))
@@ -269,16 +271,27 @@ export async function getClaudeCredentialStatus(
     return { connected: false };
   }
 
-  // Get user name (we'll need to join with users table)
-  // For now, return the user ID as a placeholder
-  // TODO: Join with users table to get name
+  // Check if OAuth token is configured (takes precedence over full credentials)
+  const hasOauthToken = !!cred.oauthToken;
 
   const status: ClaudeCredentialStatus = {
     connected: cred.status === 'active',
     connectedBy: cred.userId,
-    connectedAt: cred.createdAt,
+    connectedAt: hasOauthToken ? cred.updatedAt : cred.createdAt,
   };
 
+  // If OAuth token exists and status is active, it's connected (no expiration to check)
+  if (hasOauthToken && cred.status === 'active') {
+    status.connected = true;
+    status.expired = false;
+    // OAuth tokens don't have expiration tracking - they're long-lived
+    if (cred.lastUsedAt) {
+      status.lastUsedAt = cred.lastUsedAt;
+    }
+    return status;
+  }
+
+  // Fall back to checking full credentials expiration
   if (cred.expiresAt) {
     status.expiresAt = cred.expiresAt;
 
@@ -357,7 +370,7 @@ export async function storeOAuthToken(
       .where(eq(claudeCredentials.orgId, orgId));
   } else {
     // Create new record with OAuth token (and placeholder encrypted credentials)
-    const placeholderCreds = encryptCredentials({ claudeAiOauth: undefined });
+    const placeholderCreds = encryptCredentials({});
     await db
       .insert(claudeCredentials)
       .values({

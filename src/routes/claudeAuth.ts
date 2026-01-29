@@ -25,6 +25,7 @@ import {
   getClaudeCredentials,
   storeOAuthToken,
   hasOAuthToken,
+  getOAuthToken,
 } from '../services/claudeAuthService.js';
 import { resumePausedProjectsForOrg } from '../services/orchestratorService.js';
 
@@ -263,18 +264,26 @@ async function handleTest(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Get credentials to test
+    // Get user's name for personalized welcome message
+    const userName = user.name || user.email?.split('@')[0] || 'there';
+
+    // First try OAuth token (preferred method)
+    const oauthToken = await getOAuthToken(org.id);
+    if (oauthToken) {
+      const result = await runOAuthTokenTest(oauthToken, userName);
+      res.json(result);
+      return;
+    }
+
+    // Fall back to credentials JSON
     const credentials = await getClaudeCredentials(org.id);
     if (!credentials) {
       res.status(400).json({
         success: false,
-        error: 'No credentials found. Please upload credentials first.'
+        error: 'No credentials found. Please upload credentials or enter an OAuth token first.'
       });
       return;
     }
-
-    // Get user's name for personalized welcome message
-    const userName = user.name || user.email?.split('@')[0] || 'there';
 
     // Run the test in an isolated environment
     const result = await runCredentialTest(org.id, credentials as Record<string, unknown>, userName);
@@ -287,6 +296,112 @@ async function handleTest(req: Request, res: Response): Promise<void> {
       error: 'Failed to test credentials',
     });
   }
+}
+
+/**
+ * Run OAuth token test using CLAUDE_CODE_OAUTH_TOKEN environment variable
+ * This is the preferred method - uses Claude Code subscription, not API
+ */
+async function runOAuthTokenTest(
+  oauthToken: string,
+  userName: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  // Simple test prompt - just ask for a short response
+  const testPrompt = `Reply with exactly: "Token valid"`;
+
+  return new Promise((resolve) => {
+    // Set OAuth token as environment variable
+    const testEnv = {
+      ...process.env,
+      CLAUDE_CODE_OAUTH_TOKEN: oauthToken,
+      NO_COLOR: '1',
+      FORCE_COLOR: '0',
+    };
+
+    const claude = spawn('claude', ['-p', testPrompt], {
+      shell: true,
+      timeout: 30000, // Reduced timeout
+      env: testEnv
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    claude.stdout?.on('data', (data) => { stdout += data.toString(); });
+    claude.stderr?.on('data', (data) => { stderr += data.toString(); });
+
+    claude.on('error', (err) => {
+      resolve({
+        success: false,
+        error: `Claude CLI not available: ${err.message}. Install with: npm install -g @anthropic-ai/claude-code`
+      });
+    });
+
+    claude.on('close', (code) => {
+      console.log('[ClaudeAuth] OAuth token test - exit code:', code);
+      console.log('[ClaudeAuth] stdout length:', stdout.length);
+      console.log('[ClaudeAuth] stderr length:', stderr.length);
+
+      const combinedOutput = stdout + stderr;
+
+      // Check for authentication errors first
+      if (combinedOutput.includes('authentication_error') ||
+          combinedOutput.includes('Invalid token') ||
+          combinedOutput.includes('Unauthorized') ||
+          combinedOutput.includes('401')) {
+        resolve({
+          success: false,
+          error: 'OAuth token is invalid or expired. Run `claude setup-token` to get a new one.'
+        });
+        return;
+      }
+
+      // Check if Claude responded at all (even with non-zero exit code)
+      // If Claude responded with actual content, the token is working
+      if (stdout.trim().length > 0 &&
+          (stdout.includes('Claude') || stdout.includes('help') || stdout.includes('software'))) {
+        // Got a real response from Claude - token is valid!
+        resolve({
+          success: true,
+          message: `OAuth token connected successfully! Claude is ready to use.`
+        });
+        return;
+      }
+
+      // Check for other specific errors
+      if (combinedOutput.includes('rate_limit')) {
+        resolve({
+          success: false,
+          error: 'Rate limit reached. Your token is valid but usage limits were hit.'
+        });
+        return;
+      }
+
+      if (combinedOutput.includes('ENOENT') || combinedOutput.includes('command not found')) {
+        resolve({
+          success: false,
+          error: 'Claude CLI not found. Install it with: npm install -g @anthropic-ai/claude-code'
+        });
+        return;
+      }
+
+      // If we have exit code 0, it's a success
+      if (code === 0) {
+        resolve({
+          success: true,
+          message: `OAuth token connected successfully!`
+        });
+        return;
+      }
+
+      // Otherwise, it's a failure
+      const errorOutput = stderr || stdout || 'Unknown error';
+      resolve({
+        success: false,
+        error: `Test failed: ${errorOutput.trim().substring(0, 200)}`
+      });
+    });
+  });
 }
 
 /**
@@ -323,8 +438,8 @@ async function runLocalCredentialTest(
   const claudeDir = join(testDir, '.claude');
   const credentialsPath = join(claudeDir, '.credentials.json');
 
-  // Test prompt that generates a personalized welcome message
-  const testPrompt = `You are testing a Claude credential connection. First, state which Claude model you are (e.g., "Claude 3.5 Sonnet" or similar). Then generate a short, friendly welcome message (2-3 sentences) for ${userName} who just connected their Claude account to Otto Agent platform. Be warm and encouraging. No markdown, just plain text.`;
+  // Simple test prompt
+  const testPrompt = `Say: "Connection successful! Hi ${userName}, your Claude credentials are working."`;
 
   try {
     await mkdir(claudeDir, { recursive: true });
@@ -404,10 +519,10 @@ async function runDirectCliTest(
       CLAUDE_CONFIG_DIR: join(credentialsPath, '..'),
     };
 
-    // Ask Claude to generate a personalized welcome message
-    const testPrompt = `You are testing a Claude credential connection. First, state which Claude model you are (e.g., "Claude 3.5 Sonnet" or similar). Then generate a short, friendly welcome message (2-3 sentences) for ${userName} who just connected their Claude account to Otto Agent platform. Be warm and encouraging. No markdown, just plain text.`;
+    // Simple test prompt
+    const testPrompt = `Say: "Connection successful! Hi ${userName}, your Claude credentials are working."`;
 
-    const claude = spawn('claude', ['-p', testPrompt, '--no-input'], {
+    const claude = spawn('claude', ['-p', testPrompt], {
       shell: true,
       timeout: 60000,
       env: testEnv
@@ -470,8 +585,8 @@ async function runK8sCredentialTest(
   const namespace = await ensureOrgNamespace(orgId);
   const testPodName = `claude-test-${Date.now()}`;
 
-  // Test prompt that generates a personalized welcome message
-  const testPrompt = `You are testing a Claude credential connection. First, state which Claude model you are (e.g., "Claude 3.5 Sonnet" or similar). Then generate a short, friendly welcome message (2-3 sentences) for ${userName} who just connected their Claude account to Otto Agent platform. Be warm and encouraging. No markdown, just plain text.`;
+  // Simple test prompt
+  const testPrompt = `Say: "Connection successful! Hi ${userName}, your Claude credentials are working."`;
 
   try {
     // Ensure credentials secret exists
