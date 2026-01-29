@@ -41,6 +41,15 @@ export const claudeCredentials = pgTable('claude_credentials', {
   /** Encryption authentication tag (hex) */
   encryptionTag: varchar('encryption_tag', { length: 32 }).notNull(),
 
+  /** OAuth token from claude setup-token (encrypted, stored separately from full credentials) */
+  oauthToken: text('oauth_token'),
+
+  /** OAuth token encryption IV */
+  oauthTokenIv: varchar('oauth_token_iv', { length: 32 }),
+
+  /** OAuth token encryption tag */
+  oauthTokenTag: varchar('oauth_token_tag', { length: 32 }),
+
   /** Status: active, expired, revoked */
   status: varchar('status', { length: 20 }).notNull().default('active'),
 

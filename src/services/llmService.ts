@@ -7,6 +7,7 @@
 
 import { spawn } from 'child_process';
 import logger from '../utils/logger.js';
+import { getOAuthToken } from './claudeAuthService.js';
 
 /**
  * Check if Claude CLI is available
@@ -57,6 +58,8 @@ export interface GeneratePrdOptions {
   projectName: string;
   /** Project ID (for logging) */
   projectId?: string;
+  /** Organization ID (for fetching OAuth token) */
+  orgId?: string;
   /** GitHub repository URL */
   repoUrl?: string;
   /** Repository description from GitHub */
@@ -67,8 +70,45 @@ export interface GeneratePrdOptions {
   stack?: string[];
   /** User-provided description or goals */
   userDescription?: string;
+  /** Whether to include deployment configuration */
+  includeDeployment?: boolean;
+  /** Detected project type (frontend, backend, fullstack, etc.) */
+  detectedProjectType?: 'frontend' | 'backend' | 'fullstack' | 'static' | 'api';
+  /** Detected frameworks */
+  detectedFrameworks?: string[];
   /** Callback for logging progress */
   onLog?: (message: string, type: 'info' | 'progress' | 'error' | 'success') => void;
+}
+
+export interface GeneratedPrdDeployment {
+  projectType?: 'frontend' | 'backend' | 'fullstack' | 'static' | 'api';
+  detectedFrameworks?: string[];
+  recommendedProviders?: Array<{
+    provider: string;
+    purpose: 'hosting' | 'database' | 'auth' | 'storage' | 'serverless';
+    tier: 'recommended' | 'suitable' | 'possible';
+    pros: string[];
+    cons: string[];
+    estimatedMonthlyCost?: string;
+    setupComplexity: 'low' | 'medium' | 'high';
+  }>;
+  /** Selected providers for different purposes (hosting, database, auth, storage, serverless) */
+  selectedProviders?: {
+    hosting?: string;
+    database?: string;
+    auth?: string;
+    storage?: string;
+    serverless?: string;
+  };
+  environments?: ('development' | 'staging' | 'production')[];
+  buildCommand?: string;
+  outputDirectory?: string;
+  requiredEnvVars?: Array<{
+    key: string;
+    description: string;
+    required: boolean;
+    example?: string;
+  }>;
 }
 
 export interface GeneratedPrd {
@@ -93,6 +133,8 @@ export interface GeneratedPrd {
     description: string;
     acceptanceCriteria: string[];
   }>;
+  /** Deployment configuration recommendations */
+  deployment?: GeneratedPrdDeployment;
 }
 
 /**
@@ -100,6 +142,42 @@ export interface GeneratedPrd {
  */
 function buildPrdPrompt(options: GeneratePrdOptions): string {
   const parts: string[] = [];
+
+  // Build deployment schema section if deployment is included
+  const deploymentSchema = options.includeDeployment ? `
+  "deployment": {
+    "projectType": "frontend" | "backend" | "fullstack" | "static" | "api",
+    "detectedFrameworks": ["react", "next.js", "tailwind"],
+    "recommendedProviders": [
+      {
+        "provider": "vercel" | "railway" | "supabase" | "clerk" | "aws_ecs" | "aws_lambda" | "aws_s3_cloudfront" | "gcp_cloud_run" | "gcp_firebase" | "azure_app_service" | "azure_static_web_apps",
+        "purpose": "hosting" | "database" | "auth" | "storage" | "serverless",
+        "tier": "recommended" | "suitable" | "possible",
+        "pros": ["Zero-config deploys", "Preview URLs"],
+        "cons": ["Vendor lock-in"],
+        "estimatedMonthlyCost": "$0-20",
+        "setupComplexity": "low" | "medium" | "high"
+      }
+    ],
+    "selectedProviders": {
+      "hosting": "vercel",
+      "database": "supabase",
+      "auth": "clerk",
+      "storage": "supabase",
+      "serverless": "vercel"
+    },
+    "environments": ["development", "staging", "production"],
+    "buildCommand": "npm run build",
+    "outputDirectory": "dist",
+    "requiredEnvVars": [
+      {
+        "key": "DATABASE_URL",
+        "description": "PostgreSQL connection string",
+        "required": true,
+        "example": "postgresql://user:pass@host:5432/db"
+      }
+    ]
+  }` : '';
 
   parts.push(`Generate a comprehensive Product Requirements Document (PRD) for the following project.
 
@@ -129,7 +207,7 @@ The PRD should follow this exact structure:
       "description": "Detailed description of what needs to be implemented",
       "acceptanceCriteria": ["AC 1", "AC 2", "AC 3"]
     }
-  ]
+  ]${deploymentSchema ? ',' + deploymentSchema : ''}
 }
 
 Guidelines:
@@ -139,7 +217,49 @@ Guidelines:
 4. Use dependency ordering - foundational stories first (US-001, US-002), dependent stories reference them
 5. Include setup stories (project setup, CI/CD, testing) early in the sequence
 6. qualityGates should include commands that verify the code works
-7. Be specific and actionable - avoid vague requirements
+7. Be specific and actionable - avoid vague requirements${options.includeDeployment ? `
+8. For deployment configuration:
+   - Detect project type based on the stack (frontend, backend, fullstack, static, api)
+   - IMPORTANT: A project can use MULTIPLE providers for different purposes
+   - Recommend providers for each purpose (hosting, database, auth, storage, serverless) with pros/cons
+   - In "selectedProviders", suggest the BEST combination based on project goals
+
+   Provider recommendations by PURPOSE:
+
+   HOSTING:
+     * Frontend (React, Vue, Angular): Vercel (recommended), Railway, AWS S3+CloudFront
+     * Backend/API (Node, Python, Go): Railway (recommended), AWS ECS, GCP Cloud Run
+     * Full-Stack (Next.js, Remix): Vercel (recommended), Railway, AWS ECS
+     * Static sites: Vercel, AWS S3+CloudFront, Azure Static Web Apps
+
+   DATABASE:
+     * PostgreSQL with Auth: Supabase (recommended)
+     * Simple PostgreSQL: Railway (recommended for backend), Supabase
+     * NoSQL/Firestore: GCP Firebase (recommended)
+
+   AUTHENTICATION:
+     * Modern auth with great DX: Clerk (recommended) - best for React/Next.js apps
+     * Auth bundled with DB: Supabase Auth (recommended if using Supabase DB)
+     * Firebase ecosystem: GCP Firebase Auth
+
+   STORAGE (files, images):
+     * Bundled with DB: Supabase Storage (recommended if using Supabase)
+     * Enterprise/CDN: AWS S3+CloudFront (recommended for large scale)
+     * Firebase ecosystem: GCP Firebase Storage
+
+   SERVERLESS FUNCTIONS:
+     * With Vercel hosting: Vercel Functions (recommended)
+     * AWS ecosystem: AWS Lambda (recommended)
+     * With Supabase: Supabase Edge Functions
+
+   Example combinations:
+     * Next.js + Supabase: hosting=vercel, database=supabase, auth=clerk, storage=supabase
+     * React SPA + API: hosting=vercel, database=supabase, auth=clerk
+     * Node.js API: hosting=railway, database=railway
+     * Full-stack with Firebase: hosting=gcp_firebase, database=gcp_firebase, auth=gcp_firebase
+
+   - List ALL required environment variables for EACH provider selected
+   - Suggest appropriate environments (at minimum: development, production)` : ''}
 
 PROJECT DETAILS:
 `);
@@ -164,6 +284,56 @@ PROJECT DETAILS:
 
   if (options.userDescription) {
     parts.push(`\nAdditional Context from User:\n${options.userDescription}`);
+  }
+
+  // Add deployment context if available
+  if (options.includeDeployment) {
+    parts.push(`\nDEPLOYMENT CONFIGURATION REQUESTED:`);
+    parts.push(`Include deployment recommendations in the "deployment" field of the PRD.`);
+
+    if (options.detectedProjectType) {
+      parts.push(`Detected Project Type: ${options.detectedProjectType}`);
+    }
+
+    if (options.detectedFrameworks && options.detectedFrameworks.length > 0) {
+      parts.push(`Detected Frameworks: ${options.detectedFrameworks.join(', ')}`);
+    }
+
+    parts.push(`
+Supported providers on this platform (organized by purpose):
+
+HOSTING providers:
+- vercel: Best for frontend and full-stack Next.js apps (free tier available)
+- railway: Great for full-stack apps with databases (simple pricing)
+- aws_ecs: Container orchestration for scalable backends (pay-per-use)
+- aws_s3_cloudfront: Static site hosting with CDN (very cheap)
+- gcp_cloud_run: Serverless containers (pay-per-use)
+- gcp_firebase: Full-stack with Firestore database (free tier)
+- azure_app_service: Container hosting on Azure (enterprise-friendly)
+- azure_static_web_apps: Static sites with serverless API (free tier)
+
+DATABASE providers:
+- supabase: PostgreSQL with built-in auth, storage, and realtime (generous free tier)
+- railway: Managed PostgreSQL/MySQL/Redis (simple pricing)
+- gcp_firebase: Firestore NoSQL database
+
+AUTHENTICATION providers:
+- clerk: Modern authentication with great React/Next.js DX (free tier for 10k MAU)
+- supabase: Auth bundled with PostgreSQL database
+- gcp_firebase: Firebase Authentication
+
+STORAGE providers:
+- supabase: Object storage bundled with PostgreSQL
+- aws_s3_cloudfront: S3 buckets with CloudFront CDN
+- gcp_firebase: Firebase Storage
+
+SERVERLESS providers:
+- aws_lambda: AWS Lambda functions
+- vercel: Vercel Edge Functions (when using Vercel hosting)
+
+IMPORTANT: Recommend the BEST combination of providers for the project goals.
+Include 2-4 recommendations per purpose with tier ratings (recommended/suitable/possible).
+Set selectedProviders with the recommended combination.`);
   }
 
   parts.push(`\nBased on this information, generate a comprehensive PRD with user stories. Return ONLY the JSON object, nothing else.`);
@@ -194,7 +364,7 @@ export async function generatePrd(options: GeneratePrdOptions): Promise<Generate
   try {
     // Run Claude CLI with the prompt
     log('Sending request to Claude...', 'progress');
-    const result = await runClaudeCli(prompt, log);
+    const result = await runClaudeCli(prompt, log, options.orgId);
 
     // Parse the JSON response
     log('Parsing generated PRD...', 'progress');
@@ -220,23 +390,45 @@ export async function generatePrd(options: GeneratePrdOptions): Promise<Generate
  */
 async function runClaudeCli(
   prompt: string,
-  log: (message: string, type: 'info' | 'progress' | 'error' | 'success') => void
+  log: (message: string, type: 'info' | 'progress' | 'error' | 'success') => void,
+  orgId?: string
 ): Promise<string> {
+  // Fetch OAuth token if orgId is provided
+  let oauthToken: string | null = null;
+  if (orgId) {
+    try {
+      oauthToken = await getOAuthToken(orgId);
+      if (oauthToken) {
+        logger.info('Using stored OAuth token for Claude CLI');
+      }
+    } catch (error) {
+      logger.warn('Failed to fetch OAuth token, continuing without it', { error });
+    }
+  }
+
   return new Promise((resolve, reject) => {
     let stdout = '';
     let stderr = '';
     let outputStarted = false;
 
+    // Build environment with OAuth token if available
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      // Disable colors for cleaner output
+      NO_COLOR: '1',
+      FORCE_COLOR: '0',
+    };
+
+    // Add OAuth token if available
+    if (oauthToken) {
+      env.CLAUDE_CODE_OAUTH_TOKEN = oauthToken;
+    }
+
     // Use claude --print with prompt piped via stdin for large prompts
     const child = spawn('claude', ['--print'], {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: true,
-      env: {
-        ...process.env,
-        // Disable colors for cleaner output
-        NO_COLOR: '1',
-        FORCE_COLOR: '0',
-      },
+      env,
     });
 
     // Write prompt to stdin and close it
@@ -355,7 +547,8 @@ function parseJsonResponse(output: string, _projectName: string): GeneratedPrd {
  */
 export async function generateStoriesFromPrd(
   prdOverview: string,
-  existingStories: string[] = []
+  existingStories: string[] = [],
+  orgId?: string
 ): Promise<GeneratedPrd['stories']> {
   const cliAvailable = await isClaudeCliAvailable();
   if (!cliAvailable) {
@@ -388,7 +581,7 @@ ${prdOverview}
 ${existingStories.length > 0 ? `Existing stories to avoid duplicating: ${existingStories.join(', ')}\n\n` : ''}Generate 5-10 new user stories.`;
 
   // Use a no-op logger for stories generation
-  const result = await runClaudeCli(prompt, () => {});
+  const result = await runClaudeCli(prompt, () => {}, orgId);
 
   // Parse JSON array
   const jsonMatch = result.match(/\[[\s\S]*\]/);

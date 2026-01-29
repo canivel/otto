@@ -41,6 +41,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from './ui/dialog'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import {
   Terminal,
   CheckCircle,
@@ -52,6 +55,7 @@ import {
   Play,
   Loader2,
   Clock,
+  Key,
 } from 'lucide-react'
 
 // Types
@@ -131,6 +135,12 @@ export function ClaudeAuthTab() {
   const [isUploading, setIsUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
 
+  // OAuth token state (simpler alternative)
+  const [showTokenDialog, setShowTokenDialog] = useState(false)
+  const [oauthToken, setOauthToken] = useState('')
+  const [isUploadingToken, setIsUploadingToken] = useState(false)
+  const [tokenError, setTokenError] = useState<string | null>(null)
+
   // Revoke dialog state
   const [showRevokeDialog, setShowRevokeDialog] = useState(false)
   const [isRevoking, setIsRevoking] = useState(false)
@@ -160,6 +170,41 @@ export function ClaudeAuthTab() {
   useEffect(() => {
     fetchStatus()
   }, [fetchStatus])
+
+  // Handle OAuth token upload (simpler method)
+  const handleTokenUpload = async () => {
+    setIsUploadingToken(true)
+    setTokenError(null)
+
+    try {
+      if (!oauthToken.trim() || oauthToken.trim().length < 20) {
+        throw new Error('Invalid token. Please paste the complete OAuth token from `claude setup-token`')
+      }
+
+      const result = await api.post<{ success: boolean; resumedProjects?: number }>('/api/claude-auth/oauth-token', { token: oauthToken.trim() })
+
+      setShowTokenDialog(false)
+      setOauthToken('')
+      await fetchStatus()
+
+      if (result.resumedProjects && result.resumedProjects > 0) {
+        setTestResult({
+          success: true,
+          message: `OAuth token saved! ${result.resumedProjects} paused project(s) have been automatically resumed.`
+        })
+      } else {
+        setTestResult({
+          success: true,
+          message: 'OAuth token saved successfully!'
+        })
+      }
+    } catch (err) {
+      console.error('Failed to upload OAuth token:', err)
+      setTokenError(err instanceof Error ? err.message : 'Failed to upload token')
+    } finally {
+      setIsUploadingToken(false)
+    }
+  }
 
   // Handle credential upload
   const handleUpload = async () => {
@@ -391,11 +436,18 @@ export function ClaudeAuthTab() {
                   </>
                 )}
                 <Button
-                  onClick={() => setShowUploadDialog(true)}
+                  onClick={() => setShowTokenDialog(true)}
                   variant={status?.expired ? 'default' : status?.connected ? 'outline' : 'default'}
                 >
+                  <Key className="h-4 w-4 mr-1" />
+                  {status?.expired ? 'Enter OAuth Token' : status?.connected ? 'Update Token' : 'Enter OAuth Token'}
+                </Button>
+                <Button
+                  onClick={() => setShowUploadDialog(true)}
+                  variant="outline"
+                >
                   <Upload className="h-4 w-4 mr-1" />
-                  {status?.expired ? 'Upload Fresh Credentials' : status?.connected ? 'Update Credentials' : 'Upload Credentials'}
+                  Upload JSON
                 </Button>
               </div>
             </div>
@@ -436,29 +488,60 @@ export function ClaudeAuthTab() {
               <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0 mt-0.5" />
               <div className="text-sm space-y-3">
                 <p className="font-medium">How to Connect Claude</p>
-                <ol className="list-decimal list-inside space-y-2 text-muted-foreground">
-                  <li>
-                    Install Claude CLI on your local machine:
-                    <CodeBlock>npm install -g @anthropic-ai/claude-code</CodeBlock>
-                  </li>
-                  <li>
-                    Run the login command:
-                    <CodeBlock>claude login</CodeBlock>
-                  </li>
-                  <li>
-                    Complete the OAuth flow in your browser
-                  </li>
-                  <li>
-                    Copy the credentials file contents:
-                    <CodeBlock>cat ~/.claude/.credentials.json</CodeBlock>
-                    <p className="text-xs mt-1">
-                      On Windows: <code className="bg-muted px-1 rounded">type %USERPROFILE%\.claude\.credentials.json</code>
+
+                <Tabs defaultValue="token" className="w-full">
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="token">OAuth Token (Recommended)</TabsTrigger>
+                    <TabsTrigger value="json">Full Credentials JSON</TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="token" className="mt-3 space-y-2">
+                    <p className="text-muted-foreground">
+                      Use <code className="bg-muted px-1 rounded">claude setup-token</code> for longer-lasting tokens:
                     </p>
-                  </li>
-                  <li>
-                    Click "Upload Credentials" above and paste the JSON
-                  </li>
-                </ol>
+                    <ol className="list-decimal list-inside space-y-2 text-muted-foreground">
+                      <li>
+                        Install Claude CLI:
+                        <CodeBlock>npm install -g @anthropic-ai/claude-code</CodeBlock>
+                      </li>
+                      <li>
+                        Generate an OAuth token:
+                        <CodeBlock>claude setup-token</CodeBlock>
+                      </li>
+                      <li>
+                        Complete the OAuth flow in your browser
+                      </li>
+                      <li>
+                        Copy the displayed token and click "Enter OAuth Token" above
+                      </li>
+                    </ol>
+                  </TabsContent>
+
+                  <TabsContent value="json" className="mt-3 space-y-2">
+                    <p className="text-muted-foreground">
+                      Alternative: Upload the full credentials JSON file:
+                    </p>
+                    <ol className="list-decimal list-inside space-y-2 text-muted-foreground">
+                      <li>
+                        Run <code className="bg-muted px-1 rounded">claude login</code>
+                      </li>
+                      <li>
+                        Complete the OAuth flow in your browser
+                      </li>
+                      <li>
+                        Copy the credentials file:
+                        <CodeBlock>cat ~/.claude/.credentials.json</CodeBlock>
+                        <p className="text-xs mt-1">
+                          On Windows: <code className="bg-muted px-1 rounded">type %USERPROFILE%\.claude\.credentials.json</code>
+                        </p>
+                      </li>
+                      <li>
+                        Click "Upload JSON" above and paste the contents
+                      </li>
+                    </ol>
+                  </TabsContent>
+                </Tabs>
+
                 <p className="text-muted-foreground mt-2">
                   Your credentials are encrypted and stored securely. Otto agents will use them
                   to authenticate with Claude AI.
@@ -541,6 +624,72 @@ export function ClaudeAuthTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* OAuth Token Dialog (simpler method) */}
+      <Dialog open={showTokenDialog} onOpenChange={setShowTokenDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Key className="h-5 w-5" />
+              Enter OAuth Token
+            </DialogTitle>
+            <DialogDescription>
+              Paste the OAuth token from <code>claude setup-token</code>. This is the simpler method
+              with longer-lasting tokens.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {tokenError && (
+              <div className="rounded-lg border border-destructive bg-destructive/10 p-3 text-destructive text-sm">
+                {tokenError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="oauth-token">OAuth Token</Label>
+              <Input
+                id="oauth-token"
+                type="password"
+                placeholder="Paste your OAuth token here..."
+                value={oauthToken}
+                onChange={(e) => setOauthToken(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+
+            <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+              <p className="text-sm font-medium">How to get the token:</p>
+              <ol className="list-decimal list-inside space-y-1 text-sm text-muted-foreground">
+                <li>Run <code className="bg-muted px-1 rounded">claude setup-token</code></li>
+                <li>Complete the OAuth flow in your browser</li>
+                <li>Copy the token that's displayed</li>
+                <li>Paste it above</li>
+              </ol>
+            </div>
+
+            <div className="flex items-start gap-2 text-xs text-muted-foreground">
+              <AlertTriangle className="h-4 w-4 text-yellow-500 shrink-0 mt-0.5" />
+              <p>
+                This token will be encrypted before storage. It provides longer-lasting
+                authentication compared to the full credentials JSON.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTokenDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleTokenUpload}
+              disabled={!oauthToken.trim() || isUploadingToken}
+            >
+              {isUploadingToken ? 'Saving...' : 'Save Token'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

@@ -17,6 +17,7 @@ import {
 } from '../db/schema/index.js';
 import logger from '../utils/logger.js';
 import { type PrdContent, type PrdStory } from './prdService.js';
+import { getOAuthToken } from './claudeAuthService.js';
 
 /**
  * Context from existing project for mini-PRD generation
@@ -24,6 +25,8 @@ import { type PrdContent, type PrdStory } from './prdService.js';
 export interface ProjectContext {
   projectId: string;
   projectName: string;
+  /** Organization ID for fetching OAuth token */
+  orgId?: string;
   existingPrd?: PrdContent | undefined;
   existingStories?: Array<{ id: string; title: string; status: string }>;
   repoUrl?: string | undefined;
@@ -168,20 +171,41 @@ Return ONLY the JSON object, nothing else.`);
  */
 async function runClaudeCli(
   prompt: string,
-  log: (message: string, type: 'info' | 'progress' | 'error' | 'success') => void
+  log: (message: string, type: 'info' | 'progress' | 'error' | 'success') => void,
+  orgId?: string
 ): Promise<string> {
+  // Fetch OAuth token if orgId is provided
+  let oauthToken: string | null = null;
+  if (orgId) {
+    try {
+      oauthToken = await getOAuthToken(orgId);
+      if (oauthToken) {
+        logger.info('Using stored OAuth token for Claude CLI (miniPrd)');
+      }
+    } catch (error) {
+      logger.warn('Failed to fetch OAuth token for miniPrd, continuing without it', { error });
+    }
+  }
+
   return new Promise((resolve, reject) => {
     let stdout = '';
     let stderr = '';
 
+    // Build environment with OAuth token if available
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      NO_COLOR: '1',
+      FORCE_COLOR: '0',
+    };
+
+    if (oauthToken) {
+      env.CLAUDE_CODE_OAUTH_TOKEN = oauthToken;
+    }
+
     const child = spawn('claude', ['--print'], {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: true,
-      env: {
-        ...process.env,
-        NO_COLOR: '1',
-        FORCE_COLOR: '0',
-      },
+      env,
     });
 
     if (child.stdin) {
@@ -344,7 +368,7 @@ export async function generateMiniPrd(options: GenerateMiniPrdOptions): Promise<
 
   try {
     log('Generating feature stories with Claude...', 'progress');
-    const result = await runClaudeCli(prompt, log);
+    const result = await runClaudeCli(prompt, log, projectContext.orgId);
 
     log('Parsing generated Mini-PRD...', 'progress');
     const miniPrdContent = parseJsonResponse(result);

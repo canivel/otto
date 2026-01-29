@@ -23,6 +23,8 @@ import {
   revokeClaudeCredentials,
   storeClaudeCredentials,
   getClaudeCredentials,
+  storeOAuthToken,
+  hasOAuthToken,
 } from '../services/claudeAuthService.js';
 import { resumePausedProjectsForOrg } from '../services/orchestratorService.js';
 
@@ -669,6 +671,123 @@ async function handleSync(req: Request, res: Response): Promise<void> {
     console.error('[ClaudeAuth] Error syncing credentials:', error);
     res.status(500).json({
       error: 'Failed to sync credentials',
+    });
+  }
+}
+
+/**
+ * POST /api/claude-auth/oauth-token
+ * Store OAuth token from `claude setup-token`
+ * This is simpler than full credentials - just paste the token
+ */
+router.post('/oauth-token', requireAuth, (req: Request, res: Response): void => {
+  void handleOAuthToken(req, res);
+});
+
+async function handleOAuthToken(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get local user
+    const user = await getUserByClerkId(auth.userId);
+    if (!user) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+
+    // Get org context
+    const clerkOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgIdStr = clerkOrgId ?? (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization selected' });
+      return;
+    }
+
+    const org = await getOrgByClerkId(orgIdStr);
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    // Verify membership
+    const membership = await getMembership(user.id, org.id);
+    if (!membership) {
+      res.status(403).json({ error: 'Not a member of this organization' });
+      return;
+    }
+
+    // Validate token
+    const { token } = req.body;
+    if (!token || typeof token !== 'string' || token.trim().length < 10) {
+      res.status(400).json({ error: 'Invalid token. Please provide the OAuth token from `claude setup-token`.' });
+      return;
+    }
+
+    // Store the OAuth token
+    await storeOAuthToken(org.id, user.id, token.trim());
+
+    console.log(`[ClaudeAuth] OAuth token stored for org ${org.id} by user ${user.id}`);
+
+    // Auto-resume any paused projects for this org
+    const resumedCount = await resumePausedProjectsForOrg(org.id);
+    if (resumedCount > 0) {
+      console.log(`[ClaudeAuth] Auto-resumed ${resumedCount} paused project(s) for org ${org.id}`);
+    }
+
+    res.json({ success: true, resumedProjects: resumedCount });
+  } catch (error) {
+    console.error('[ClaudeAuth] Error storing OAuth token:', error);
+    res.status(500).json({
+      error: 'Failed to store OAuth token',
+    });
+  }
+}
+
+/**
+ * GET /api/claude-auth/oauth-token/status
+ * Check if OAuth token is configured
+ */
+router.get('/oauth-token/status', requireAuth, (req: Request, res: Response): void => {
+  void handleOAuthTokenStatus(req, res);
+});
+
+async function handleOAuthTokenStatus(req: Request, res: Response): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    // Get org context
+    const clerkOrgId = auth.orgId;
+    const headerOrgId = req.headers['x-org-id'];
+    const orgIdStr = clerkOrgId ?? (typeof headerOrgId === 'string' ? headerOrgId : null);
+
+    if (!orgIdStr) {
+      res.status(400).json({ error: 'No organization selected' });
+      return;
+    }
+
+    const org = await getOrgByClerkId(orgIdStr);
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    const hasToken = await hasOAuthToken(org.id);
+
+    res.json({ configured: hasToken });
+  } catch (error) {
+    console.error('[ClaudeAuth] Error checking OAuth token status:', error);
+    res.status(500).json({
+      error: 'Failed to check OAuth token status',
     });
   }
 }

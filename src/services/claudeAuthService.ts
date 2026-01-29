@@ -315,3 +315,129 @@ export async function getClaudeCredentialsJson(orgId: string): Promise<string | 
   return JSON.stringify(credentials);
 }
 
+/**
+ * Store OAuth token from `claude setup-token`
+ * This is a simpler alternative to full credentials
+ */
+export async function storeOAuthToken(
+  orgId: string,
+  userId: string,
+  token: string
+): Promise<void> {
+  const db = getDb();
+  const key = getEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+
+  let encrypted = cipher.update(token, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+
+  const encryptedToken = encrypted;
+  const tokenIv = iv.toString('hex');
+  const tokenTag = cipher.getAuthTag().toString('hex');
+
+  // Check if record exists
+  const existing = await db
+    .select({ id: claudeCredentials.id })
+    .from(claudeCredentials)
+    .where(eq(claudeCredentials.orgId, orgId))
+    .limit(1);
+
+  if (existing[0]) {
+    // Update existing record with OAuth token
+    await db
+      .update(claudeCredentials)
+      .set({
+        oauthToken: encryptedToken,
+        oauthTokenIv: tokenIv,
+        oauthTokenTag: tokenTag,
+        status: 'active',
+        updatedAt: new Date(),
+      })
+      .where(eq(claudeCredentials.orgId, orgId));
+  } else {
+    // Create new record with OAuth token (and placeholder encrypted credentials)
+    const placeholderCreds = encryptCredentials({ claudeAiOauth: undefined });
+    await db
+      .insert(claudeCredentials)
+      .values({
+        orgId,
+        userId,
+        encryptedCredentials: placeholderCreds.encrypted,
+        encryptionIv: placeholderCreds.iv,
+        encryptionTag: placeholderCreds.tag,
+        oauthToken: encryptedToken,
+        oauthTokenIv: tokenIv,
+        oauthTokenTag: tokenTag,
+        status: 'active',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+  }
+}
+
+/**
+ * Get decrypted OAuth token
+ * Returns null if no token exists
+ */
+export async function getOAuthToken(orgId: string): Promise<string | null> {
+  const db = getDb();
+
+  const result = await db
+    .select({
+      oauthToken: claudeCredentials.oauthToken,
+      oauthTokenIv: claudeCredentials.oauthTokenIv,
+      oauthTokenTag: claudeCredentials.oauthTokenTag,
+      status: claudeCredentials.status,
+    })
+    .from(claudeCredentials)
+    .where(eq(claudeCredentials.orgId, orgId))
+    .limit(1);
+
+  const cred = result[0];
+  if (!cred || !cred.oauthToken || !cred.oauthTokenIv || !cred.oauthTokenTag) {
+    return null;
+  }
+
+  if (cred.status === 'revoked') {
+    return null;
+  }
+
+  try {
+    const key = getEncryptionKey();
+    const decipher = crypto.createDecipheriv(
+      'aes-256-gcm',
+      key,
+      Buffer.from(cred.oauthTokenIv, 'hex')
+    );
+    decipher.setAuthTag(Buffer.from(cred.oauthTokenTag, 'hex'));
+
+    let decrypted = decipher.update(cred.oauthToken, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+
+    return decrypted;
+  } catch (error) {
+    console.error('[ClaudeAuthService] Failed to decrypt OAuth token:', error);
+    return null;
+  }
+}
+
+/**
+ * Check if OAuth token is configured
+ */
+export async function hasOAuthToken(orgId: string): Promise<boolean> {
+  const db = getDb();
+
+  const result = await db
+    .select({
+      oauthToken: claudeCredentials.oauthToken,
+      status: claudeCredentials.status,
+    })
+    .from(claudeCredentials)
+    .where(eq(claudeCredentials.orgId, orgId))
+    .limit(1);
+
+  const cred = result[0];
+  return !!(cred && cred.oauthToken && cred.status === 'active');
+}
+

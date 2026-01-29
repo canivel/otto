@@ -93,6 +93,7 @@ async function autoGeneratePrd(
     const prdOptions: GeneratePrdOptions = {
       projectName,
       projectId,
+      orgId: auditContext.orgId,
       // Logging callback that stores logs for the frontend
       onLog: (message, type) => {
         addLog(projectId, message, type);
