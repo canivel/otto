@@ -353,7 +353,8 @@ export class VercelProvider extends BaseDeploymentProvider {
     try {
       await this.apiRequest('/v2/user');
       return true;
-    } catch {
+    } catch (error) {
+      console.error('[VercelProvider] testCredentials failed:', error instanceof Error ? error.message : error);
       return false;
     }
   }

@@ -50,6 +50,48 @@ export function VercelSetupGuide({ repoUrl, projectName }: VercelSetupGuideProps
 
   return (
     <div className="space-y-6">
+      {/* Setup Status */}
+      <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20">
+        <CardHeader>
+          <CardTitle className="text-lg">Setup Progress</CardTitle>
+          <CardDescription>Track your Vercel deployment configuration</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="h-5 w-5 text-green-500" />
+            <div className="flex-1">
+              <p className="font-medium text-sm">Vercel API Token Configured</p>
+              <p className="text-xs text-muted-foreground">Otto can now interact with your Vercel account</p>
+            </div>
+            <Badge variant="default" className="bg-green-500">Complete</Badge>
+          </div>
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="h-5 w-5 text-green-500" />
+            <div className="flex-1">
+              <p className="font-medium text-sm">Environments Created</p>
+              <p className="text-xs text-muted-foreground">Development, Staging, and Production environments ready</p>
+            </div>
+            <Badge variant="default" className="bg-green-500">Complete</Badge>
+          </div>
+          <div className="flex items-center gap-3">
+            <AlertCircle className="h-5 w-5 text-orange-500" />
+            <div className="flex-1">
+              <p className="font-medium text-sm">GitHub Repository Connection</p>
+              <p className="text-xs text-muted-foreground">Link your repo to Vercel for auto-deployments</p>
+            </div>
+            <Badge variant="outline" className="border-orange-500 text-orange-500">Pending</Badge>
+          </div>
+          <div className="flex items-center gap-3">
+            <AlertCircle className="h-5 w-5 text-orange-500" />
+            <div className="flex-1">
+              <p className="font-medium text-sm">Project Deployment</p>
+              <p className="text-xs text-muted-foreground">Deploy your project to Vercel</p>
+            </div>
+            <Badge variant="outline" className="border-orange-500 text-orange-500">Pending</Badge>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Header */}
       <Card>
         <CardHeader>

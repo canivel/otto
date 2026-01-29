@@ -566,7 +566,7 @@ export function DeploymentSettings({ projectId }: DeploymentSettingsProps) {
       </Card>
 
       {/* Detailed Settings Tabs */}
-      <Tabs defaultValue={deployment?.provider?.provider === 'vercel' && !deployment.providerId ? 'setup' : 'provider'} className="w-full">
+      <Tabs defaultValue="provider" className="w-full">
         <TabsList className={`grid w-full ${deployment?.provider?.provider === 'vercel' ? 'grid-cols-5' : 'grid-cols-4'}`}>
           {deployment?.provider?.provider === 'vercel' && (
             <TabsTrigger value="setup" className="flex items-center gap-2">

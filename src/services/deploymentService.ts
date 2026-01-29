@@ -205,14 +205,20 @@ export async function testCredentialsDirect(
   credentials: ProviderCredentials
 ): Promise<{ valid: boolean; error?: string }> {
   try {
+    console.log(`[deploymentService] Testing credentials for provider: ${providerType}`);
+    console.log(`[deploymentService] Credentials keys:`, Object.keys(credentials));
+
     const provider = createProvider(providerType, credentials);
     if (!provider) {
+      console.error(`[deploymentService] Provider ${providerType} is not supported`);
       return { valid: false, error: `Provider ${providerType} is not supported` };
     }
 
     const valid = await provider.testCredentials();
-    return { valid };
+    console.log(`[deploymentService] Test result for ${providerType}:`, valid);
+    return { valid, error: valid ? undefined : 'Credential validation failed' };
   } catch (error) {
+    console.error(`[deploymentService] Exception testing ${providerType}:`, error);
     return {
       valid: false,
       error: error instanceof Error ? error.message : 'Failed to test credentials',
