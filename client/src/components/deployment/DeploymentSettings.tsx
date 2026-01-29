@@ -597,6 +597,8 @@ export function DeploymentSettings({ projectId }: DeploymentSettingsProps) {
             <VercelSetupGuide
               repoUrl={deployment.config?.repoUrl as string | undefined}
               projectName={deployment.config?.projectName as string | undefined}
+              vercelProjectId={deployment.config?.vercelProjectId as string | undefined}
+              deploymentConfig={deployment.config}
             />
           </TabsContent>
         )}

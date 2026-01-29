@@ -33,9 +33,11 @@ import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 interface VercelSetupGuideProps {
   repoUrl?: string
   projectName?: string
+  vercelProjectId?: string
+  deploymentConfig?: Record<string, unknown>
 }
 
-export function VercelSetupGuide({ repoUrl, projectName }: VercelSetupGuideProps) {
+export function VercelSetupGuide({ repoUrl, projectName, vercelProjectId, deploymentConfig }: VercelSetupGuideProps) {
   const [currentStep, setCurrentStep] = useState(1)
 
   // Extract repo owner and name from URL
@@ -47,6 +49,9 @@ export function VercelSetupGuide({ repoUrl, projectName }: VercelSetupGuideProps
   }
 
   const repoInfo = getRepoInfo()
+
+  // Check if Vercel project has been created and linked
+  const isVercelProjectLinked = !!(vercelProjectId || deploymentConfig?.vercelProjectId)
 
   return (
     <div className="space-y-6">
@@ -74,21 +79,37 @@ export function VercelSetupGuide({ repoUrl, projectName }: VercelSetupGuideProps
             <Badge variant="default" className="bg-green-500">Complete</Badge>
           </div>
           <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-orange-500" />
+            {isVercelProjectLinked ? (
+              <CheckCircle2 className="h-5 w-5 text-green-500" />
+            ) : (
+              <AlertCircle className="h-5 w-5 text-orange-500" />
+            )}
             <div className="flex-1">
-              <p className="font-medium text-sm">GitHub Repository Connection</p>
-              <p className="text-xs text-muted-foreground">Link your repo to Vercel for auto-deployments</p>
+              <p className="font-medium text-sm">Vercel Project Created & Linked</p>
+              <p className="text-xs text-muted-foreground">
+                {isVercelProjectLinked
+                  ? `Project linked to GitHub repository - auto-deployments enabled`
+                  : 'Vercel project will be created automatically'}
+              </p>
             </div>
-            <Badge variant="outline" className="border-orange-500 text-orange-500">Pending</Badge>
+            {isVercelProjectLinked ? (
+              <Badge variant="default" className="bg-green-500">Complete</Badge>
+            ) : (
+              <Badge variant="outline" className="border-orange-500 text-orange-500">Auto-creating...</Badge>
+            )}
           </div>
-          <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-orange-500" />
-            <div className="flex-1">
-              <p className="font-medium text-sm">Project Deployment</p>
-              <p className="text-xs text-muted-foreground">Deploy your project to Vercel</p>
+          {isVercelProjectLinked && (
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 text-green-500" />
+              <div className="flex-1">
+                <p className="font-medium text-sm">Ready to Deploy</p>
+                <p className="text-xs text-muted-foreground">
+                  Push code to GitHub to trigger automatic deployment
+                </p>
+              </div>
+              <Badge variant="default" className="bg-green-500">Ready</Badge>
             </div>
-            <Badge variant="outline" className="border-orange-500 text-orange-500">Pending</Badge>
-          </div>
+          )}
         </CardContent>
       </Card>
 

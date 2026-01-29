@@ -921,6 +921,104 @@ export async function populateSecretsFromProvider(
 }
 
 /**
+ * Automatically set up Vercel project and link GitHub repository
+ * Called when a Vercel provider is configured for a project
+ */
+export async function setupVercelProjectIfNeeded(
+  projectId: string,
+  providerId: string
+): Promise<{ created: boolean; projectId?: string; error?: string }> {
+  try {
+    console.log('[setupVercelProject] Starting for project:', projectId, 'provider:', providerId);
+
+    // Get provider info
+    const providerData = await getProviderCredentials(providerId);
+    if (!providerData || providerData.provider !== 'vercel') {
+      console.log('[setupVercelProject] Not a Vercel provider, skipping');
+      return { created: false };
+    }
+
+    // Get project info including GitHub repo URL
+    const db = getDb();
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1);
+
+    if (!project || !project.githubRepoUrl) {
+      console.log('[setupVercelProject] No GitHub repo URL found for project');
+      return { created: false, error: 'No GitHub repository URL configured for this project' };
+    }
+
+    console.log('[setupVercelProject] Project GitHub URL:', project.githubRepoUrl);
+
+    // Extract repo owner and name from GitHub URL
+    const repoMatch = project.githubRepoUrl.match(/github\.com[/:]([^/]+)\/([^/.]+)(?:\.git)?$/);
+    if (!repoMatch) {
+      console.log('[setupVercelProject] Could not parse GitHub URL');
+      return { created: false, error: 'Invalid GitHub repository URL format' };
+    }
+
+    const repoOwner = repoMatch[1];
+    const repoName = repoMatch[2];
+    console.log('[setupVercelProject] Repo owner:', repoOwner, 'name:', repoName);
+
+    // Create Vercel provider instance
+    const provider = createProvider('vercel', providerData.credentials);
+    if (!provider) {
+      console.log('[setupVercelProject] Failed to create Vercel provider');
+      return { created: false, error: 'Failed to create Vercel provider' };
+    }
+
+    // Check if provider has createProject method
+    if (!('createProject' in provider) || typeof provider.createProject !== 'function') {
+      console.log('[setupVercelProject] Provider does not support createProject');
+      return { created: false, error: 'Provider does not support project creation' };
+    }
+
+    // Create Vercel project with GitHub integration
+    const projectName = project.slug || project.name.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    console.log('[setupVercelProject] Creating Vercel project:', projectName);
+
+    const vercelProjectId = await provider.createProject(projectName, repoOwner, repoName);
+    console.log('[setupVercelProject] Vercel project created:', vercelProjectId);
+
+    // Update deployment config with Vercel project ID
+    const deploymentConfig = await getProjectDeploymentConfig(projectId);
+    if (deploymentConfig) {
+      await db
+        .update(projectDeployments)
+        .set({
+          config: {
+            ...deploymentConfig.config,
+            vercelProjectId,
+            projectName,
+            repoUrl: project.githubRepoUrl,
+            repoOwner,
+            repoName,
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(projectDeployments.id, deploymentConfig.id));
+
+      console.log('[setupVercelProject] Deployment config updated with Vercel project ID');
+    }
+
+    return {
+      created: true,
+      projectId: vercelProjectId,
+    };
+  } catch (error) {
+    console.error('[setupVercelProject] Error:', error);
+    return {
+      created: false,
+      error: error instanceof Error ? error.message : 'Failed to create Vercel project',
+    };
+  }
+}
+
+/**
  * Get the environment variable mapping for a provider type
  * Used by frontend to show what env vars will be created
  */

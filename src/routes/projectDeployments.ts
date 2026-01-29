@@ -17,6 +17,7 @@ import {
   getRecommendationsForProjectType,
   getEnvironment,
   populateSecretsFromProvider,
+  setupVercelProjectIfNeeded,
 } from '../services/deploymentService.js';
 import {
   setSecret,
@@ -111,6 +112,7 @@ router.post('/:projectId/deployment', async (req: Request, res: Response, next: 
 
     // If provider is set, auto-populate secrets from provider credentials
     let secretsPopulated = { created: 0, updated: 0 };
+    let vercelSetup = null;
     if (providerId) {
       try {
         secretsPopulated = await populateSecretsFromProvider(projectId, providerId);
@@ -118,11 +120,24 @@ router.post('/:projectId/deployment', async (req: Request, res: Response, next: 
         console.error('Failed to auto-populate secrets:', populateError);
         // Don't fail the whole request if secret population fails
       }
+
+      // If Vercel provider, automatically create project and link GitHub repo
+      try {
+        vercelSetup = await setupVercelProjectIfNeeded(projectId, providerId);
+        if (vercelSetup.created) {
+          console.log('Vercel project created and linked:', vercelSetup.projectId);
+        } else if (vercelSetup.error) {
+          console.warn('Could not auto-create Vercel project:', vercelSetup.error);
+        }
+      } catch (vercelError) {
+        console.error('Failed to setup Vercel project:', vercelError);
+        // Don't fail the whole request if Vercel setup fails
+      }
     }
 
     // Return the full deployment config
     const deployment = await getProjectDeploymentConfig(projectId);
-    res.status(201).json({ id, deployment, secretsPopulated });
+    res.status(201).json({ id, deployment, secretsPopulated, vercelSetup });
   } catch (error) {
     next(error);
   }
@@ -163,6 +178,7 @@ router.patch('/:projectId/deployment', async (req: Request, res: Response, next:
 
     // If provider changed, auto-populate secrets from provider credentials
     let secretsPopulated = { created: 0, updated: 0 };
+    let vercelSetup = null;
     const newProviderId = updates.providerId;
     if (newProviderId && newProviderId !== existingConfig.providerId) {
       try {
@@ -170,6 +186,19 @@ router.patch('/:projectId/deployment', async (req: Request, res: Response, next:
       } catch (populateError) {
         console.error('Failed to auto-populate secrets:', populateError);
         // Don't fail the whole request if secret population fails
+      }
+
+      // If Vercel provider, automatically create project and link GitHub repo
+      try {
+        vercelSetup = await setupVercelProjectIfNeeded(projectId, newProviderId);
+        if (vercelSetup.created) {
+          console.log('Vercel project created and linked:', vercelSetup.projectId);
+        } else if (vercelSetup.error) {
+          console.warn('Could not auto-create Vercel project:', vercelSetup.error);
+        }
+      } catch (vercelError) {
+        console.error('Failed to setup Vercel project:', vercelError);
+        // Don't fail the whole request if Vercel setup fails
       }
     }
 
@@ -179,6 +208,7 @@ router.patch('/:projectId/deployment', async (req: Request, res: Response, next:
     res.json({
       deployment: updatedConfig,
       secretsPopulated,
+      vercelSetup,
     });
   } catch (error) {
     next(error);
