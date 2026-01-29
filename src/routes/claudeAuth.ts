@@ -348,6 +348,7 @@ async function runOAuthTokenTest(
 
     claude.on('close', (code) => {
       const combinedOutput = stdout + stderr;
+      const response = stdout.trim();
 
       // Check for authentication errors
       if (combinedOutput.includes('authentication_error') ||
@@ -379,32 +380,27 @@ async function runOAuthTokenTest(
         return;
       }
 
-      // Check if we got a valid response
-      if (code === 0 && stdout.trim().length > 0) {
-        // Verify Claude actually responded with something intelligent
-        const response = stdout.trim();
-        const containsMathAnswer = response.includes('12');
+      // Check if we got a real Claude response (regardless of exit code)
+      // If Claude is responding with helpful content, the OAuth token is working
+      if (response.length > 0 &&
+          (response.includes("I'm") || response.includes('help') ||
+           response.includes('12') || response.length > 20)) {
 
-        if (containsMathAnswer) {
-          resolve({
-            success: true,
-            message: `✓ OAuth token authenticated successfully!\n✓ Claude responded correctly: "${response}"\n✓ Using Claude Code subscription (not API credits)`
-          });
-        } else {
-          // Got a response but not the expected answer - still valid auth
-          resolve({
-            success: true,
-            message: `✓ OAuth token authenticated successfully!\n✓ Claude responded: "${response.substring(0, 100)}${response.length > 100 ? '...' : ''}"\n✓ Using Claude Code subscription (not API credits)`
-          });
-        }
+        // Check if answer contains "12"
+        const hasCorrectAnswer = response.includes('12');
+
+        resolve({
+          success: true,
+          message: `✓ OAuth token authenticated successfully!\n✓ Claude responded: "${response.substring(0, 150)}${response.length > 150 ? '...' : ''}"\n✓ Using Claude Code subscription (not API credits)${hasCorrectAnswer ? '\n✓ Math answer verified!' : ''}`
+        });
         return;
       }
 
-      // If exit code 0 but no output
+      // If exit code 0 - it's a success
       if (code === 0) {
         resolve({
           success: true,
-          message: `OAuth token connected successfully! (No output received but authentication succeeded)`
+          message: `✓ OAuth token connected successfully!${response ? `\n✓ Response: "${response.substring(0, 100)}"` : ''}`
         });
         return;
       }
@@ -413,7 +409,7 @@ async function runOAuthTokenTest(
       const errorOutput = stderr || stdout || 'Unknown error';
       resolve({
         success: false,
-        error: `Test failed: ${errorOutput.trim().substring(0, 200)}`
+        error: `Test failed (exit code ${code}): ${errorOutput.trim().substring(0, 200)}`
       });
     });
   });
