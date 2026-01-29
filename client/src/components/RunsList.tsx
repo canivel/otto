@@ -335,17 +335,27 @@ function RunTimelineItem({
                 </Button>
               )}
               {commitUrl && (
-                <a
-                  href={commitUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-1 text-xs text-green-600 hover:text-green-700 font-mono hover:underline"
+                <span
+                  role="link"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    window.open(commitUrl, '_blank', 'noopener,noreferrer')
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      window.open(commitUrl, '_blank', 'noopener,noreferrer')
+                    }
+                  }}
+                  className="flex items-center gap-1 text-xs text-green-600 hover:text-green-700 font-mono hover:underline cursor-pointer"
                 >
                   <Github className="h-3 w-3" />
                   {run.commitSha?.slice(0, 7)}
                   <ExternalLink className="h-3 w-3" />
-                </a>
+                </span>
               )}
               <ExternalLink className="h-4 w-4 text-muted-foreground" />
             </div>

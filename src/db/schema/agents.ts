@@ -28,6 +28,7 @@ export const agentTypeEnum = pgEnum('agent_type', [
   'data_engineer',
   'qa_engineer',
   'architect',
+  'infrastructure_engineer',
 ]);
 
 /**

@@ -148,6 +148,7 @@ describe('PRD routes', () => {
     pmFeedback: null,
     validationFailures: 0,
     lastValidatedAt: null,
+    featureRequestId: null,
   };
 
   const mockAuthenticatedWithOrg = () => {

@@ -516,6 +516,26 @@ export function inferAgentTypeFromStory(story: {
       /prd/,
       /roadmap/,
     ],
+    infrastructure_engineer: [
+      /terraform/,
+      /pulumi/,
+      /cloudformation/,
+      /\biac\b/,
+      /infrastructure as code/,
+      /\becs\b/,
+      /\blambda\b/,
+      /cloud run/,
+      /vercel/,
+      /railway/,
+      /supabase/,
+      /\bazure\b/,
+      /app service/,
+      /static web app/,
+      /s3\+cloudfront/,
+      /firebase hosting/,
+      /provision/,
+      /cloud resource/,
+    ],
   };
 
   for (const [type, regexes] of Object.entries(patterns)) {

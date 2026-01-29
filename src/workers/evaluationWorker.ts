@@ -210,6 +210,7 @@ async function processEvaluationJob(
         pmFeedback: null,
         validationFailures: 0,
         lastValidatedAt: null,
+        featureRequestId: null,
       };
     }
 

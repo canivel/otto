@@ -285,7 +285,7 @@ const PROVIDER_CREDENTIALS: Record<DeploymentProviderType, Array<{
   helpUrl?: string
 }>> = {
   vercel: [
-    { key: 'accessToken', label: 'Access Token', type: 'password', placeholder: 'Enter your Vercel access token', required: true, helpUrl: 'https://vercel.com/account/tokens' },
+    { key: 'token', label: 'API Token', type: 'password', placeholder: 'Enter your Vercel API token', required: true, helpUrl: 'https://vercel.com/account/tokens' },
     { key: 'teamId', label: 'Team ID (optional)', type: 'text', placeholder: 'team_xxx', required: false },
   ],
   railway: [

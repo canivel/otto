@@ -47,6 +47,10 @@ import { uploadRunArtifacts } from '../services/storageService.js';
 import { enqueueEvaluationJob } from '../queues/evaluationQueue.js';
 import { getProjectPmAgent } from '../services/projectAgentService.js';
 import { decrementActiveRunCount } from '../services/orchestratorService.js';
+import {
+  updateFeatureRequestFromStoryProgress,
+} from '../services/featureRequestService.js';
+import { closeGitHubIssue } from '../services/githubIssueSyncService.js';
 
 /**
  * Worker instance singleton
@@ -353,6 +357,33 @@ async function handlePodCompletion(
         await updateStoryStatusByUuid(storyId, 'done');
         console.log(`[RunWorker] Story ${storyId} marked as done`);
         await addSystemLog(runId, `[system] Story marked as done`);
+
+        // Check if this story is part of a feature request and update its status
+        const db = getDb();
+        const storyRecord = await db
+          .select()
+          .from(stories)
+          .where(eq(stories.id, storyId))
+          .limit(1);
+
+        if (storyRecord[0]?.featureRequestId) {
+          const featureRequestId = storyRecord[0].featureRequestId;
+          const systemContext = {
+            userId: 'system',
+            orgId: orgId,
+          };
+
+          // Update feature request progress
+          const updatedFr = await updateFeatureRequestFromStoryProgress(featureRequestId, systemContext);
+
+          // If feature request is completed, close the GitHub issue
+          if (updatedFr?.status === 'completed' && updatedFr.source === 'github_issue') {
+            console.log(`[RunWorker] Feature request ${featureRequestId} completed, closing GitHub issue`);
+            const comment = `## Otto Agent - Feature Complete\n\nAll stories for this feature request have been completed and merged.\n\nCommit: ${commitSha || 'N/A'}`;
+            await closeGitHubIssue(featureRequestId, orgId, comment);
+            await addSystemLog(runId, `[system] GitHub issue closed for feature request`);
+          }
+        }
       } catch (error) {
         console.warn(`[RunWorker] Failed to update story status:`, error);
       }
@@ -879,6 +910,9 @@ async function processRunJob(
       durationMs,
       errorMessage,
     });
+
+    // Decrement active run count on failure so orchestrator can pick up new work
+    await decrementActiveRunCount(projectId);
 
     return {
       runId,

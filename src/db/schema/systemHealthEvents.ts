@@ -31,6 +31,20 @@ export const healthEventTypeEnum = pgEnum('health_event_type', [
   'auto_remediation_succeeded',
   'auto_remediation_failed',
   'projects_auto_paused',
+  // Feature request events
+  'feature_request_created',
+  'feature_request_processing',
+  'feature_request_completed',
+  'feature_request_failed',
+  'github_issue_synced',
+  'github_issue_closed',
+  'mini_prd_generated',
+  // PM Agent Monitor events
+  'pm_health_check_healthy',
+  'pm_health_check_warning',
+  'pm_health_check_critical',
+  'pm_remediation_succeeded',
+  'pm_remediation_failed',
 ]);
 
 /**

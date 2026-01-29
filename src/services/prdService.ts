@@ -28,6 +28,52 @@ export interface PrdStory {
 }
 
 /**
+ * Provider recommendation for a specific purpose
+ */
+export interface ProviderRecommendation {
+  provider: string;
+  purpose: 'hosting' | 'database' | 'auth' | 'storage' | 'serverless';
+  tier: 'recommended' | 'suitable' | 'possible';
+  pros: string[];
+  cons: string[];
+  estimatedMonthlyCost?: string;
+  setupComplexity: 'low' | 'medium' | 'high';
+}
+
+/**
+ * Selected providers for the project (can have multiple)
+ */
+export interface SelectedProviders {
+  hosting?: string;      // e.g., 'vercel', 'railway', 'aws_ecs'
+  database?: string;     // e.g., 'supabase', 'railway', 'gcp_firebase'
+  auth?: string;         // e.g., 'clerk', 'supabase', 'gcp_firebase'
+  storage?: string;      // e.g., 'supabase', 'aws_s3_cloudfront'
+  serverless?: string;   // e.g., 'aws_lambda', 'vercel'
+}
+
+/**
+ * Deployment configuration in PRD
+ */
+export interface PrdDeploymentConfig {
+  projectType?: 'frontend' | 'backend' | 'fullstack' | 'static' | 'api';
+  detectedFrameworks?: string[];
+  recommendedProviders?: ProviderRecommendation[];
+  /** @deprecated Use selectedProviders instead */
+  selectedProvider?: string;
+  /** Selected providers for different purposes (hosting, database, auth, etc.) */
+  selectedProviders?: SelectedProviders;
+  environments?: ('development' | 'staging' | 'production')[];
+  buildCommand?: string;
+  outputDirectory?: string;
+  requiredEnvVars?: Array<{
+    key: string;
+    description: string;
+    required: boolean;
+    example?: string;
+  }>;
+}
+
+/**
  * PRD content structure (Otto format)
  */
 export interface PrdContent {
@@ -49,6 +95,8 @@ export interface PrdContent {
   rules?: string[];
   qualityGates?: string[];
   stories: PrdStory[];
+  /** Deployment configuration for the project */
+  deployment?: PrdDeploymentConfig;
 }
 
 /**

@@ -126,6 +126,7 @@ describe('Story routes', () => {
     pmFeedback: null,
     validationFailures: 0,
     lastValidatedAt: null,
+    featureRequestId: null,
   };
 
   const mockStoryWithDeps = {

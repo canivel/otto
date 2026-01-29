@@ -114,6 +114,13 @@ async function handleDesktopCallback(req: Request, res: Response): Promise<void>
 
     // Use first org (desktop client can switch later if needed)
     const primaryOrg = orgs[0];
+    if (!primaryOrg) {
+      res.status(400).json({
+        error: 'No organization found',
+        details: 'User must belong to at least one organization',
+      });
+      return;
+    }
 
     // Generate a session token for the desktop client
     // For simplicity, we'll use the Clerk session token with org context

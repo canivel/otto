@@ -11,13 +11,12 @@
 
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useAuth, SignIn, useUser } from '@clerk/clerk-react'
+import { useAuth, SignIn } from '@clerk/clerk-react'
 import { Loader2, CheckCircle, XCircle, Monitor } from 'lucide-react'
 
 export default function DesktopLoginPage() {
   const [searchParams] = useSearchParams()
   const { isSignedIn, getToken } = useAuth()
-  const { user } = useUser()
   const [status, setStatus] = useState<'loading' | 'signin' | 'processing' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
 

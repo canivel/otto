@@ -780,7 +780,7 @@ const PROVIDER_ENV_VAR_MAPPING: Record<DeploymentProviderType, Array<{
   description: string;
 }>> = {
   vercel: [
-    { credentialKey: 'accessToken', envVarName: 'VERCEL_TOKEN', description: 'Vercel API access token' },
+    { credentialKey: 'token', envVarName: 'VERCEL_TOKEN', description: 'Vercel API token' },
     { credentialKey: 'teamId', envVarName: 'VERCEL_TEAM_ID', description: 'Vercel team ID' },
   ],
   railway: [
