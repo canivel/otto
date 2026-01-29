@@ -411,19 +411,26 @@ async function runClaudeCli(
     let stderr = '';
     let outputStarted = false;
 
-    // Build environment with OAuth token if available
+    // Build clean environment - only include necessary vars, NO API keys
     const env: Record<string, string | undefined> = {
-      ...process.env,
+      // Only copy safe environment variables
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      USERPROFILE: process.env.USERPROFILE,
+      APPDATA: process.env.APPDATA,
+      LOCALAPPDATA: process.env.LOCALAPPDATA,
+      TEMP: process.env.TEMP,
+      TMP: process.env.TMP,
       // Disable colors for cleaner output
       NO_COLOR: '1',
       FORCE_COLOR: '0',
     };
 
-    // Add OAuth token if available and remove API key to ensure we use subscription
+    // Add OAuth token - this is the ONLY authentication method we support
     if (oauthToken) {
       env.CLAUDE_CODE_OAUTH_TOKEN = oauthToken;
-      // Remove API key to prevent Claude CLI from using API instead of subscription
-      delete env.ANTHROPIC_API_KEY;
+    } else {
+      throw new Error('OAuth token is required. Please configure OAuth token in Claude Auth settings.');
     }
 
     // Use claude --print with prompt piped via stdin for large prompts
