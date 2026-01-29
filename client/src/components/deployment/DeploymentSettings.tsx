@@ -32,6 +32,7 @@ import { ProviderSelector } from './ProviderSelector'
 import { EnvironmentManager } from './EnvironmentManager'
 import { SecretsManager } from './SecretsManager'
 import { DeploymentHistory } from './DeploymentHistory'
+import { VercelSetupGuide } from './VercelSetupGuide'
 
 // Types
 export type DeploymentProviderType =
@@ -565,8 +566,14 @@ export function DeploymentSettings({ projectId }: DeploymentSettingsProps) {
       </Card>
 
       {/* Detailed Settings Tabs */}
-      <Tabs defaultValue="provider" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+      <Tabs defaultValue={deployment?.provider?.provider === 'vercel' && !deployment.providerId ? 'setup' : 'provider'} className="w-full">
+        <TabsList className={`grid w-full ${deployment?.provider?.provider === 'vercel' ? 'grid-cols-5' : 'grid-cols-4'}`}>
+          {deployment?.provider?.provider === 'vercel' && (
+            <TabsTrigger value="setup" className="flex items-center gap-2">
+              <Cloud className="h-4 w-4" />
+              Setup Guide
+            </TabsTrigger>
+          )}
           <TabsTrigger value="provider" className="flex items-center gap-2">
             <Settings2 className="h-4 w-4" />
             Provider
@@ -584,6 +591,15 @@ export function DeploymentSettings({ projectId }: DeploymentSettingsProps) {
             History
           </TabsTrigger>
         </TabsList>
+
+        {deployment?.provider?.provider === 'vercel' && (
+          <TabsContent value="setup" className="mt-6">
+            <VercelSetupGuide
+              repoUrl={deployment.config?.repoUrl as string | undefined}
+              projectName={deployment.config?.projectName as string | undefined}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value="provider" className="mt-6">
           <ProviderSelector
