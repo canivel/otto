@@ -455,10 +455,34 @@ export function ProviderSelector({
       // Auto-create/update deployment config with this provider
       // This triggers environment creation and secret population
       try {
-        await onUpdate({
+        const updateResult = await onUpdate({
           providerId: result.id,
           projectType: prdConfig?.projectType || 'fullstack',
         })
+
+        // Check if Vercel project creation failed
+        const vercelSetup = (updateResult as any)?.vercelSetup
+        if (selectedProviderType === 'vercel' && vercelSetup) {
+          if (vercelSetup.created) {
+            toast.success('Vercel project created!', {
+              description: `GitHub repository linked. Project ID: ${vercelSetup.projectId}`,
+              duration: 6000,
+            })
+          } else if (vercelSetup.error) {
+            // Show the specific error to help user fix it
+            if (vercelSetup.error.includes('GitHub integration')) {
+              toast.error('GitHub Integration Required', {
+                description: 'Install the Vercel GitHub App first. Check the Setup Guide tab for instructions.',
+                duration: 8000,
+              })
+            } else {
+              toast.warning('Vercel Project Not Created', {
+                description: vercelSetup.error,
+                duration: 6000,
+              })
+            }
+          }
+        }
 
         // Show success toast with env vars
         if (result.envVars && result.envVars.length > 0) {

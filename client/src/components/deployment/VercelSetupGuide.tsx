@@ -126,6 +126,34 @@ export function VercelSetupGuide({ repoUrl, projectName, vercelProjectId, deploy
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {!isVercelProjectLinked && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Action Required</AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>You must install the <strong>Vercel GitHub App</strong> before Otto can create projects.</p>
+                <div className="flex gap-2 mt-2">
+                  <Button
+                    size="sm"
+                    onClick={() => window.open('https://github.com/apps/vercel/installations/new', '_blank')}
+                    className="bg-white text-black hover:bg-gray-100"
+                  >
+                    Install GitHub App
+                    <ExternalLink className="ml-1 h-3 w-3" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.open('https://vercel.com/docs/deployments/git#vercel-for-github', '_blank')}
+                  >
+                    View Docs
+                    <ExternalLink className="ml-1 h-3 w-3" />
+                  </Button>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+
           {repoInfo && (
             <Alert>
               <Github className="h-4 w-4" />
