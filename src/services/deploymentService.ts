@@ -348,9 +348,32 @@ export async function getProjectDeploymentConfig(projectId: string) {
     .where(eq(deploymentEnvironments.deploymentId, config.id))
     .orderBy(deploymentEnvironments.displayOrder);
 
+  // Get provider details if providerId exists
+  let provider = null;
+  if (config.providerId) {
+    const [providerData] = await db
+      .select()
+      .from(deploymentProviders)
+      .where(eq(deploymentProviders.id, config.providerId))
+      .limit(1);
+
+    if (providerData) {
+      // Don't include credentials in response
+      provider = {
+        id: providerData.id,
+        provider: providerData.provider,
+        name: providerData.name,
+        isDefault: providerData.isDefault,
+        createdAt: providerData.createdAt,
+        updatedAt: providerData.updatedAt,
+      };
+    }
+  }
+
   return {
     ...config,
     environments,
+    provider,
   };
 }
 
