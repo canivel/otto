@@ -44,6 +44,7 @@ import {
 } from 'lucide-react'
 import { DeploymentSettings } from '@/components/deployment'
 import { FeatureRequests } from '@/components/FeatureRequests'
+import { toast } from 'sonner'
 
 // Types
 interface Project {
@@ -679,7 +680,9 @@ export function ProjectPage() {
           // All stories are in progress or done - show message
           console.log('No open stories available - all stories are completed or in progress')
           // Stay on current tab but show feedback
-          alert('No open stories available. All stories are either completed or in progress.')
+          toast.info('No open stories available', {
+            description: 'All stories are either completed or in progress.',
+          })
         }
         return
       }
@@ -693,9 +696,13 @@ export function ProjectPage() {
     } catch (err) {
       console.error('Failed to start run:', err)
       if (err instanceof ApiError) {
-        alert(`Failed to start run: ${err.message}`)
+        toast.error('Failed to start run', {
+          description: err.message,
+        })
       } else {
-        alert('Failed to start run. Please try again.')
+        toast.error('Failed to start run', {
+          description: 'Please try again.',
+        })
       }
     } finally {
       setIsStartingRun(false)
@@ -929,6 +936,8 @@ export function ProjectPage() {
               stories={stories}
               isLoading={isLoadingStories}
               runningStoryId={activeRun?.storyId}
+              projectId={projectId || ''}
+              onStoryCreated={fetchStories}
             />
           </TabsContent>
 

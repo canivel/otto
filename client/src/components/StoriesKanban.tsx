@@ -23,7 +23,13 @@ import {
   Link2,
   ChevronRight,
   BookOpen,
+  Plus,
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { toast } from 'sonner'
 
 // Types
 interface Story {
@@ -42,6 +48,8 @@ interface StoriesKanbanProps {
   stories: Story[]
   isLoading: boolean
   runningStoryId?: string | null
+  projectId: string
+  onStoryCreated?: () => void
 }
 
 // Column configuration
@@ -358,12 +366,14 @@ function KanbanColumn({
   allStories,
   runningStoryId,
   onStoryClick,
+  onAddClick,
 }: {
   column: KanbanColumn
   stories: Story[]
   allStories: Story[]
   runningStoryId: string | null | undefined
   onStoryClick: (story: Story) => void
+  onAddClick?: () => void
 }) {
   const Icon = column.icon
 
@@ -378,6 +388,17 @@ function KanbanColumn({
         <Badge variant="outline" className="ml-auto">
           {stories.length}
         </Badge>
+        {onAddClick && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 w-6 p-0"
+            onClick={onAddClick}
+            title="Add manual story"
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {/* Column content */}
@@ -405,8 +426,12 @@ function KanbanColumn({
 }
 
 // Main StoriesKanban Component
-export function StoriesKanban({ stories, isLoading, runningStoryId }: StoriesKanbanProps) {
+export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, onStoryCreated }: StoriesKanbanProps) {
   const [selectedStory, setSelectedStory] = useState<Story | null>(null)
+  const [isAddStoryOpen, setIsAddStoryOpen] = useState(false)
+  const [newStoryTitle, setNewStoryTitle] = useState('')
+  const [newStoryDescription, setNewStoryDescription] = useState('')
+  const [isCreating, setIsCreating] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
 
   // Group stories by column
@@ -422,6 +447,48 @@ export function StoriesKanban({ stories, isLoading, runningStoryId }: StoriesKan
   const handleStoryClick = (story: Story) => {
     setSelectedStory(story)
     setModalOpen(true)
+  }
+
+  const handleCreateStory = async () => {
+    if (!newStoryTitle.trim()) return
+
+    setIsCreating(true)
+    try {
+      const response = await fetch(`/api/projects/${projectId}/stories`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newStoryTitle.trim(),
+          description: newStoryDescription.trim() || null,
+          isManual: true,
+        }),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.message || 'Failed to create story')
+      }
+
+      // Reset form
+      setNewStoryTitle('')
+      setNewStoryDescription('')
+      setIsAddStoryOpen(false)
+
+      // Show success toast
+      toast.success('Story created', {
+        description: 'PM Agent will review and prioritize it automatically.',
+      })
+
+      // Notify parent to refresh stories
+      if (onStoryCreated) onStoryCreated()
+    } catch (error) {
+      console.error('Error creating story:', error)
+      toast.error('Failed to create story', {
+        description: error instanceof Error ? error.message : 'Please try again.',
+      })
+    } finally {
+      setIsCreating(false)
+    }
   }
 
   if (isLoading) {
@@ -456,6 +523,7 @@ export function StoriesKanban({ stories, isLoading, runningStoryId }: StoriesKan
             allStories={stories}
             runningStoryId={runningStoryId}
             onStoryClick={handleStoryClick}
+            onAddClick={column.id === 'open' ? () => setIsAddStoryOpen(true) : undefined}
           />
         ))}
       </div>
@@ -472,6 +540,53 @@ export function StoriesKanban({ stories, isLoading, runningStoryId }: StoriesKan
         open={modalOpen}
         onOpenChange={setModalOpen}
       />
+
+      {/* Add Manual Story Dialog */}
+      <Dialog open={isAddStoryOpen} onOpenChange={setIsAddStoryOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Manual Story</DialogTitle>
+            <DialogDescription>
+              Create a custom story. The PM Agent will review and prioritize it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="title">Title</Label>
+              <Input
+                id="title"
+                value={newStoryTitle}
+                onChange={(e) => setNewStoryTitle(e.target.value)}
+                placeholder="Enter story title"
+              />
+            </div>
+            <div>
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                value={newStoryDescription}
+                onChange={(e) => setNewStoryDescription(e.target.value)}
+                placeholder="Enter story description (optional)"
+                rows={4}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setIsAddStoryOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleCreateStory}
+                disabled={isCreating || !newStoryTitle.trim()}
+              >
+                {isCreating ? 'Creating...' : 'Create Story'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

@@ -11,6 +11,7 @@ import {
   auditLogs,
   type Story,
 } from '../db/schema/index.js';
+import { suggestPriority } from './storyPriorityService.js';
 
 /**
  * Valid story statuses
@@ -271,6 +272,116 @@ export async function getStory(
   }
 
   return storyWithDeps;
+}
+
+/**
+ * Generate next story ID for a project
+ *
+ * @param projectId - Project ID
+ * @returns Next story ID (e.g., "US-003")
+ */
+async function generateNextStoryId(projectId: string): Promise<string> {
+  const db = getDb();
+
+  // Get current PRD for the project
+  const prdId = await getCurrentPrdId(projectId);
+  if (!prdId) {
+    return 'US-001';
+  }
+
+  // Get all existing stories to find the highest number
+  const existingStories = await db
+    .select({ storyId: stories.storyId })
+    .from(stories)
+    .where(eq(stories.prdId, prdId));
+
+  let maxNum = 0;
+  for (const story of existingStories) {
+    // Extract number from story ID (e.g., "US-003" -> 3)
+    const match = story.storyId.match(/US-(\d+)/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) {
+        maxNum = num;
+      }
+    }
+  }
+
+  // Generate next ID
+  const nextNum = maxNum + 1;
+  return `US-${String(nextNum).padStart(3, '0')}`;
+}
+
+/**
+ * Data for creating a story
+ */
+export interface CreateStoryData {
+  title: string;
+  description?: string | null;
+  priority?: number;
+}
+
+/**
+ * Create a new manual story
+ *
+ * @param projectId - Project ID
+ * @param data - Story data
+ * @param context - Audit context for logging
+ * @returns Created story or null if project has no PRD
+ */
+export async function createStory(
+  projectId: string,
+  data: CreateStoryData,
+  context: AuditContext
+): Promise<StoryWithDependencies | null> {
+  const db = getDb();
+
+  // Get current PRD for the project
+  const prdId = await getCurrentPrdId(projectId);
+  if (!prdId) {
+    return null;
+  }
+
+  // Generate next story ID
+  const storyId = await generateNextStoryId(projectId);
+
+  // Auto-suggest priority if not provided
+  // PM Agent analyzes content to determine appropriate priority
+  const priority = data.priority ?? suggestPriority({
+    title: data.title,
+    description: data.description,
+  });
+
+  // Create the story
+  const newStory = await db
+    .insert(stories)
+    .values({
+      prdId,
+      storyId,
+      title: data.title,
+      description: data.description || null,
+      status: 'open',
+      priority,
+    })
+    .returning();
+
+  const story = newStory[0];
+  if (!story) {
+    return null;
+  }
+
+  // Log audit event
+  await logAuditEvent(context, 'story.create', story.id, {
+    storyId: story.storyId,
+    title: story.title,
+    isManual: true,
+  });
+
+  // Return story with dependency info (none for new stories)
+  return {
+    ...story,
+    resolvedDependencies: [],
+  };
 }
 
 /**

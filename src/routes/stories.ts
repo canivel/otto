@@ -9,12 +9,14 @@ import { getProjectByIdInOrg } from '../services/projectService.js';
 import {
   listStories,
   getStory,
+  createStory,
   updateStory,
   isValidStatus,
   type AuditContext,
   type StatusFilter,
   type StoryStatus,
 } from '../services/storyService.js';
+import { reviewAndImproveStory } from '../services/manualStoryReviewService.js';
 
 const router = Router({ mergeParams: true });
 
@@ -210,6 +212,76 @@ async function getStoryHandler(req: Request, res: Response): Promise<void> {
 }
 
 /**
+ * POST /api/projects/:projectId/stories
+ * Create a new manual story
+ */
+async function createStoryHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { projectId } = req.params;
+
+    if (!projectId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    // Verify project exists in org
+    const projectExists = await verifyProject(projectId, orgReq.org.id, res);
+    if (!projectExists) return;
+
+    // Validate request body
+    const body = req.body as Record<string, unknown>;
+
+    if (!body['title'] || typeof body['title'] !== 'string' || !body['title'].trim()) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Title is required',
+      });
+      return;
+    }
+
+    const context = buildAuditContext(orgReq);
+
+    // Create the story
+    const newStory = await createStory(
+      projectId,
+      {
+        title: body['title'] as string,
+        description: typeof body['description'] === 'string' ? body['description'] : null,
+        priority: typeof body['priority'] === 'number' ? body['priority'] : undefined,
+      },
+      context
+    );
+
+    if (!newStory) {
+      res.status(400).json({
+        error: 'CreateFailed',
+        message: 'Project has no PRD. Cannot create stories.',
+      });
+      return;
+    }
+
+    // Trigger PM Agent review asynchronously (don't block response)
+    reviewAndImproveStory(newStory.id).catch((error) => {
+      console.error('[CreateStory] PM Agent review failed:', error);
+    });
+
+    res.status(201).json({
+      story: formatStory(newStory),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to create story';
+    res.status(500).json({
+      error: 'CreateFailed',
+      message,
+    });
+  }
+}
+
+/**
  * PATCH /api/projects/:projectId/stories/:storyId
  * Update a story's status
  */
@@ -292,6 +364,10 @@ router.get('/', requireOrgContext, (req: Request, res: Response): void => {
 
 router.get('/:storyId', requireOrgContext, (req: Request, res: Response): void => {
   void getStoryHandler(req, res);
+});
+
+router.post('/', requireOrgContext, (req: Request, res: Response): void => {
+  void createStoryHandler(req, res);
 });
 
 router.patch('/:storyId', requireOrgContext, (req: Request, res: Response): void => {

@@ -42,6 +42,7 @@ import {
   ChevronRight,
   Zap,
 } from 'lucide-react'
+import { toast } from 'sonner'
 
 // Types
 interface FeatureRequest {
@@ -421,9 +422,14 @@ export function FeatureRequests({ projectId, hasGitHubRepo }: FeatureRequestsPro
       await api.post(`/api/projects/${projectId}/feature-requests/${id}/process`)
       // Refresh list
       await fetchFeatureRequests()
+      toast.success('Feature request processed', {
+        description: 'Stories have been generated and added to the backlog.',
+      })
     } catch (err) {
       console.error('Failed to process feature request:', err)
-      alert(err instanceof ApiError ? err.message : 'Failed to process feature request')
+      toast.error('Failed to process feature request', {
+        description: err instanceof ApiError ? err.message : 'Please try again.',
+      })
     } finally {
       setProcessingId(null)
     }
@@ -436,11 +442,15 @@ export function FeatureRequests({ projectId, hasGitHubRepo }: FeatureRequestsPro
       const result = await api.post<{ result: { imported: number; updated: number; errors: string[] } }>(
         `/api/projects/${projectId}/github-issues/sync`
       )
-      alert(`Synced ${result.result.imported} new issues, updated ${result.result.updated} existing`)
+      toast.success('GitHub issues synced', {
+        description: `Imported ${result.result.imported} new issues, updated ${result.result.updated} existing.`,
+      })
       await fetchFeatureRequests()
     } catch (err) {
       console.error('Failed to sync GitHub issues:', err)
-      alert(err instanceof ApiError ? err.message : 'Failed to sync GitHub issues')
+      toast.error('Failed to sync GitHub issues', {
+        description: err instanceof ApiError ? err.message : 'Please try again.',
+      })
     } finally {
       setIsSyncing(false)
     }

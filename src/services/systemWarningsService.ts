@@ -141,81 +141,14 @@ export async function getSystemWarnings(orgId: string): Promise<SystemWarningsSu
 
 /**
  * Check for credential-related warnings
+ *
+ * NOTE: Disabled credential checking since we use Claude Code SDK (not API)
+ * SDK reads from ~/.claude/credentials.json (via `claude setup-token`)
+ * No database credentials needed
  */
 async function checkCredentialWarnings(orgId: string): Promise<SystemWarning[]> {
-  const db = getDb();
-  const warnings: SystemWarning[] = [];
-
-  const result = await db
-    .select({
-      status: claudeCredentials.status,
-      expiresAt: claudeCredentials.expiresAt,
-    })
-    .from(claudeCredentials)
-    .where(eq(claudeCredentials.orgId, orgId))
-    .limit(1);
-
-  const cred = result[0];
-
-  // No credentials at all
-  if (!cred) {
-    warnings.push({
-      id: `cred-missing-${orgId}`,
-      type: 'credential_expired',
-      severity: 'critical',
-      title: 'Claude Credentials Missing',
-      description: 'No Claude credentials configured. Agent runs will fail.',
-      suggestedAction: 'Upload Claude credentials in Settings → Claude Auth',
-      affectedEntity: { type: 'org', id: orgId },
-      metadata: {},
-      createdAt: new Date(),
-    });
-    return warnings;
-  }
-
-  if (cred.expiresAt) {
-    const now = Date.now();
-    const expiresMs = cred.expiresAt.getTime();
-    const msPerDay = 24 * 60 * 60 * 1000;
-    const daysUntilExpiry = (expiresMs - now) / msPerDay;
-
-    // Expired
-    if (expiresMs < now) {
-      warnings.push({
-        id: `cred-expired-${orgId}`,
-        type: 'credential_expired',
-        severity: 'critical',
-        title: 'Claude Credentials Expired',
-        description: 'Claude credentials have expired. All agent runs will fail until refreshed.',
-        suggestedAction: 'Upload fresh Claude credentials in Settings → Claude Auth',
-        affectedEntity: { type: 'org', id: orgId },
-        metadata: {
-          expiredAt: cred.expiresAt,
-          expiredDaysAgo: Math.abs(Math.floor(daysUntilExpiry)),
-        },
-        createdAt: new Date(),
-      });
-    }
-    // Expiring within 24 hours
-    else if (daysUntilExpiry <= 1) {
-      warnings.push({
-        id: `cred-expiring-${orgId}`,
-        type: 'credential_expiring',
-        severity: 'warning',
-        title: 'Claude Credentials Expiring Soon',
-        description: `Credentials expire in ${Math.ceil(daysUntilExpiry * 24)} hours. Refresh to avoid interruption.`,
-        suggestedAction: 'Upload fresh credentials before they expire',
-        affectedEntity: { type: 'org', id: orgId },
-        metadata: {
-          expiresAt: cred.expiresAt,
-          hoursUntilExpiry: Math.ceil(daysUntilExpiry * 24),
-        },
-        createdAt: new Date(),
-      });
-    }
-  }
-
-  return warnings;
+  // No credential warnings - Claude Code SDK handles authentication
+  return [];
 }
 
 /**

@@ -3,7 +3,7 @@
  * Represents individual stories extracted from a PRD
  */
 
-import { pgTable, uuid, varchar, text, timestamp, pgEnum, index, unique, integer } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, pgEnum, index, unique, integer, boolean } from 'drizzle-orm/pg-core';
 import { prds } from './prds.js';
 import { featureRequests } from './featureRequests.js';
 

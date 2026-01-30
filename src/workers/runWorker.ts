@@ -23,10 +23,8 @@ import {
   getOrgNamespace,
   getPodStatus,
   streamPodLogs,
-  ensureClaudeCredentialsSecretFromDb,
   type PodInfo,
 } from '../services/k8sService.js';
-import { hasValidClaudeCredentials } from '../services/claudeAuthService.js';
 import {
   generatePrompt,
   storePromptInRunMetadata,
@@ -775,38 +773,12 @@ async function processRunJob(
       podEnvVars['OPENAI_API_KEY'] = config.openaiApiKey;
     }
 
-    // Ensure Claude credentials secret exists for Claude agent
-    // Uses database-stored credentials (SaaS-friendly approach)
+    // Claude agent uses Claude Code SDK (NOT API calls!)
+    // SDK reads credentials from ~/.claude/credentials.json (set via `claude setup-token`)
+    // NO database credentials needed - SDK handles everything
     if (agent === 'claude') {
-      try {
-        // First check if the org has valid credentials configured
-        const hasCredentials = await hasValidClaudeCredentials(project.orgId);
-        if (!hasCredentials) {
-          throw new Error(
-            'Claude credentials not configured for this organization. ' +
-            'Please authenticate in Settings → Claude Auth.'
-          );
-        }
-
-        // Create/update the K8s secret from database credentials
-        await ensureClaudeCredentialsSecretFromDb(namespace, project.orgId);
-        console.log(`[RunWorker] Claude credentials secret ensured in namespace ${namespace}`);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        console.error(`[RunWorker] Failed to setup Claude credentials:`, error);
-
-        // Fail the run with a clear error message
-        await updateRunStatus(runId, 'failed', {
-          completedAt: new Date(),
-          durationMs: Date.now() - startTime.getTime(),
-          errorMessage: `Claude authentication failed: ${errorMessage}`,
-        });
-
-        // Log the error
-        await addSystemLog(runId, `[error] Claude authentication failed: ${errorMessage}`);
-
-        throw new Error(`Claude credentials not available: ${errorMessage}`);
-      }
+      console.log(`[RunWorker] Using Claude Code SDK (credentials from ~/.claude/credentials.json)`);
+      // No credential checking or setup needed - SDK handles it automatically
     }
 
     podName = await createRunPod({
