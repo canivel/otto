@@ -13,6 +13,8 @@ import {
   type HealthEventType,
 } from '../db/schema/index.js';
 import { enqueueRunJob, getRunQueue, getJobState } from '../queues/runQueue.js';
+import { deletePod, getOrgNamespace } from './k8sService.js';
+import { projects } from '../db/schema/index.js';
 
 /**
  * Configuration thresholds for stuck detection
@@ -20,10 +22,10 @@ import { enqueueRunJob, getRunQueue, getJobState } from '../queues/runQueue.js';
 export const HEALTH_THRESHOLDS = {
   /** Max time a run can be pending before considered stuck (10 minutes) */
   PENDING_STUCK_MINUTES: 10,
-  /** Max time without logs before running job considered stuck (15 minutes) */
-  RUNNING_NO_LOGS_MINUTES: 15,
-  /** Max time without heartbeat before considered stuck (5 minutes) */
-  HEARTBEAT_TIMEOUT_MINUTES: 5,
+  /** Max time without logs before running job considered stuck (30 minutes) */
+  RUNNING_NO_LOGS_MINUTES: 30,
+  /** Max time without heartbeat before considered stuck (20 minutes) */
+  HEARTBEAT_TIMEOUT_MINUTES: 20,
   /** Maximum number of recovery attempts per run */
   MAX_RECOVERY_ATTEMPTS: 3,
 };
@@ -402,7 +404,8 @@ async function recoverPendingRun(run: Run): Promise<RecoveryResult> {
 async function recoverRunningRun(run: Run): Promise<RecoveryResult> {
   const db = getDb();
 
-  // Cancel the current run
+  // Cancel the current run and clean up the K8s pod.
+  // The orchestrator will pick up the story and create a new run on its next cycle.
   await db
     .update(runs)
     .set({
@@ -412,43 +415,28 @@ async function recoverRunningRun(run: Run): Promise<RecoveryResult> {
     })
     .where(eq(runs.id, run.id));
 
-  // Create a new run to retry
-  const newRun = await db
-    .insert(runs)
-    .values({
-      projectId: run.projectId,
-      storyId: run.storyId,
-      agentId: run.agentId,
-      agent: run.agent,
-      status: 'pending',
-      metadata: {
-        recoveryOf: run.id,
-        recoveryAttempt: (run.recoveryAttempts ?? 0) + 1,
-      },
-    })
-    .returning();
-
-  const createdRun = newRun[0];
-  if (!createdRun) {
-    throw new Error('Failed to create recovery run');
+  // Clean up the K8s pod to prevent orphan pods
+  try {
+    const project = await db
+      .select({ orgId: projects.orgId })
+      .from(projects)
+      .where(eq(projects.id, run.projectId))
+      .limit(1);
+    if (project[0]) {
+      const ns = getOrgNamespace(project[0].orgId);
+      await deletePod(`run-${run.id}`, ns).catch(() => {});
+    }
+  } catch {
+    // Pod cleanup is best-effort
   }
-
-  // Queue the new run
-  await enqueueRunJob({
-    runId: createdRun.id,
-    projectId: createdRun.projectId,
-    storyId: createdRun.storyId,
-    agent: createdRun.agent,
-  });
 
   await logHealthEvent('recovery_succeeded', {
     runId: run.id,
     projectId: run.projectId,
-    action: 'cancelled_and_requeued',
-    newRunId: createdRun.id,
+    action: 'cancelled_for_orchestrator_retry',
   });
 
-  return { success: true, action: 'requeued', newRunId: createdRun.id };
+  return { success: true, action: 'requeued' };
 }
 
 /**

@@ -141,9 +141,9 @@ export async function createCommit(repoPath: string, message: string): Promise<s
   const git = createGitInstance(repoPath);
 
   try {
-    // Configure git user for the commit (required in containers)
-    await git.addConfig('user.email', 'agent@ottoagent.dev', false, 'local');
-    await git.addConfig('user.name', 'Otto Agent', false, 'local');
+    // Configure git user for the commit (use project owner's identity if available)
+    await git.addConfig('user.email', process.env['GIT_AUTHOR_EMAIL'] ?? 'agent@ottoagent.dev', false, 'local');
+    await git.addConfig('user.name', process.env['GIT_AUTHOR_NAME'] ?? 'Otto Agent', false, 'local');
 
     // Create the commit
     const result = await git.commit(message);

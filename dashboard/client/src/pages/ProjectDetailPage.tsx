@@ -14,6 +14,8 @@ import {
   ProgressTab,
   GuardrailsTab,
   MetricsTab,
+  SettingsTab,
+  BugReportsTab,
 } from '@/components/project-tabs';
 
 const TABS = [
@@ -24,6 +26,8 @@ const TABS = [
   { value: 'progress', label: 'Progress' },
   { value: 'guardrails', label: 'Guardrails' },
   { value: 'metrics', label: 'Metrics' },
+  { value: 'bugs', label: 'Bugs' },
+  { value: 'settings', label: 'Settings' },
 ] as const;
 
 type TabValue = (typeof TABS)[number]['value'];
@@ -173,8 +177,9 @@ export function ProjectDetailPage() {
   }
 
   // Compute stats
-  const storyCount = project.storyCount ?? project.prd?.stories?.length ?? 0;
-  const doneCount = project.doneCount ?? project.prd?.stories?.filter((s) => s.status === 'done').length ?? 0;
+  const allStories = project.prds?.flatMap((p) => p.stories) ?? [];
+  const storyCount = project.storyCount ?? allStories.length;
+  const doneCount = project.doneCount ?? allStories.filter((s) => s.status === 'done').length;
   const isRunning = project.isRunning ?? (project.inProgressCount ?? 0) > 0;
   const runCount = runs?.length ?? 0;
 
@@ -193,9 +198,11 @@ export function ProjectDetailPage() {
             <h1 className="text-2xl font-bold tracking-tight truncate">{project.name}</h1>
             <StatusBadge isRunning={isRunning} />
           </div>
-          <p className="text-sm text-muted-foreground font-mono truncate mt-1">
-            {project.path}
-          </p>
+          {project.description && (
+            <p className="text-sm text-muted-foreground truncate mt-1">
+              {project.description}
+            </p>
+          )}
           {/* Quick stats */}
           <div className="flex items-center gap-4 mt-3">
             <div className="flex items-center gap-2">
@@ -247,6 +254,14 @@ export function ProjectDetailPage() {
 
         <TabsContent value="metrics">
           <MetricsTab project={project} />
+        </TabsContent>
+
+        <TabsContent value="bugs">
+          <BugReportsTab project={project} />
+        </TabsContent>
+
+        <TabsContent value="settings">
+          <SettingsTab project={project} />
         </TabsContent>
       </Tabs>
     </div>

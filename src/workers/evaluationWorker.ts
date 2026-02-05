@@ -30,6 +30,7 @@ import {
   reopenStoryWithFeedback,
   blockStory,
   hasExceededValidationLimit,
+  approveStory,
 } from '../services/pmValidationService.js';
 import { decrementActiveRunCount } from '../services/orchestratorService.js';
 import { releaseAgent } from '../services/agentCapacityService.js';
@@ -259,7 +260,7 @@ async function processEvaluationJob(
     };
 
     const evaluation = await createEvaluation(evaluationData, {
-      userId: 'system',
+      userId: null,
       orgId: project.orgId,
     });
 
@@ -273,6 +274,12 @@ async function processEvaluationJob(
     let triggeredRerun = false;
     let rerunId: string | undefined;
     let storyReopened = false;
+
+    // Mark story as done when PM approves
+    if (storyId && evaluation.outcome === 'approved') {
+      await approveStory(storyId);
+      console.log(`[EvaluationWorker] Story ${storyId} approved and marked as done`);
+    }
 
     if (
       storyId &&

@@ -725,6 +725,28 @@ export function ProjectPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id])
 
+  // Auto-poll stories and runs for real-time updates
+  useEffect(() => {
+    if (!project?.id) return
+
+    const pollStories = setInterval(() => {
+      api.get<StoriesResponse>(`/api/projects/${project.id}/stories`)
+        .then((data) => setStories(data.stories))
+        .catch(() => {}) // Silently ignore polling errors
+    }, 10_000)
+
+    const pollRuns = setInterval(() => {
+      api.get<RunsResponse>(`/api/projects/${project.id}/runs?limit=50`)
+        .then((data) => setRuns(data.runs))
+        .catch(() => {})
+    }, 10_000)
+
+    return () => {
+      clearInterval(pollStories)
+      clearInterval(pollRuns)
+    }
+  }, [project?.id])
+
   // Show org selection prompt if no org
   if (!hasOrg) {
     return (

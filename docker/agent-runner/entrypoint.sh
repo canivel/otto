@@ -93,9 +93,9 @@ clone_repo() {
 
     cd /workspace/repo
 
-    # Configure git user for commits (needed before any git operations)
-    git config user.email "agent@ottoagent.dev"
-    git config user.name "Otto Agent"
+    # Configure git user for commits (use project owner's identity if available)
+    git config user.email "${GIT_AUTHOR_EMAIL:-agent@ottoagent.dev}"
+    git config user.name "${GIT_AUTHOR_NAME:-Otto Agent}"
 
     # Check if this is an empty repository (no commits)
     if ! git rev-parse HEAD &>/dev/null; then
@@ -218,6 +218,46 @@ rollback_changes() {
     echo "[OTTO_ROLLBACK] COMPLETE"
 }
 
+# Inject skills into the cloned repository
+inject_skills() {
+    local skills_dir="/workspace/repo/.otto/skills"
+    mkdir -p "${skills_dir}"
+
+    # Copy platform skills from Docker image (lowest precedence, don't overwrite existing)
+    if [ -d "/home/agent/.otto-skills/platform" ]; then
+        local platform_count=0
+        for skill_path in /home/agent/.otto-skills/platform/*/; do
+            if [ -d "${skill_path}" ]; then
+                local skill_name
+                skill_name=$(basename "${skill_path}")
+                if [ ! -d "${skills_dir}/${skill_name}" ]; then
+                    cp -r "${skill_path}" "${skills_dir}/${skill_name}"
+                    platform_count=$((platform_count + 1))
+                fi
+            fi
+        done
+        log_info "Injected ${platform_count} platform skills"
+    fi
+
+    # Project-specific skills passed via SKILLS_JSON env var (highest precedence)
+    if [ -n "${SKILLS_JSON:-}" ]; then
+        local project_count=0
+        echo "${SKILLS_JSON}" | jq -c '.[]' 2>/dev/null | while read -r skill_obj; do
+            local name content
+            name=$(echo "${skill_obj}" | jq -r '.name')
+            content=$(echo "${skill_obj}" | jq -r '.content')
+            if [ -n "${name}" ] && [ "${name}" != "null" ]; then
+                mkdir -p "${skills_dir}/${name}"
+                echo "${content}" > "${skills_dir}/${name}/SKILL.md"
+                project_count=$((project_count + 1))
+            fi
+        done
+        log_info "Injected project-specific skills from SKILLS_JSON"
+    fi
+
+    log_success "Skills injection complete"
+}
+
 # Run Claude agent
 run_claude() {
     log_info "Starting Claude agent..."
@@ -225,14 +265,23 @@ run_claude() {
     log_info "Project ID: ${PROJECT_ID:-N/A}"
     log_info "Story ID: ${STORY_ID:-N/A}"
 
-    # Run Claude with the prompt via stdin
-    # Claude Code CLI reads from argument or stdin with --print mode
-    # --dangerously-skip-permissions allows autonomous operation
-    # Output goes to stdout/stderr for capture
+    # Run Claude in print mode (--print / -p):
+    #   - Outputs final result text to stdout when done
+    #   - Fast: no streaming overhead, no verbose JSON processing
+    # --dangerously-skip-permissions: allows autonomous file/command operations
     if command -v claude &> /dev/null; then
-        log_info "Running: claude --print --dangerously-skip-permissions"
-        echo "${PROMPT}" | claude --print --dangerously-skip-permissions 2>&1
+        log_info "Running: claude -p --dangerously-skip-permissions"
+
+        set +e
+        echo "${PROMPT}" | claude -p --dangerously-skip-permissions 2>/tmp/claude_stderr.log
         local exit_code=$?
+        set -e
+
+        # Show Claude stderr if any
+        if [[ -s /tmp/claude_stderr.log ]]; then
+            log_info "Claude stderr output:"
+            cat /tmp/claude_stderr.log
+        fi
 
         if [[ ${exit_code} -eq 0 ]]; then
             log_success "Claude agent completed successfully"
@@ -349,7 +398,10 @@ main() {
     # Step 2: Clone repository
     clone_repo
 
-    # Step 3: Run the appropriate agent
+    # Step 3: Inject skills into the cloned repo
+    inject_skills
+
+    # Step 4: Run the appropriate agent
     # Capture the exit code but don't exit immediately on failure
     set +e
     run_agent

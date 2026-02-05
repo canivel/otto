@@ -263,7 +263,8 @@ async function del(path: string): Promise<void> {
  * Fetch all registered projects with computed status fields
  */
 export async function getProjects(): Promise<Project[]> {
-  return get<Project[]>('/projects');
+  const result = await get<{ projects: Project[] }>('/projects');
+  return result.projects;
 }
 
 /**
@@ -470,6 +471,116 @@ export async function getLogs(
 }
 
 // ============================================================================
+// Project Secrets API
+// ============================================================================
+
+export interface ProjectSecretMeta {
+  id: string;
+  key: string;
+  description: string | null;
+  isRequired: boolean;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getProjectSecrets(projectId: string): Promise<ProjectSecretMeta[]> {
+  const result = await get<{ secrets: ProjectSecretMeta[] }>(
+    `/projects/${encodeURIComponent(projectId)}/secrets`
+  );
+  return result.secrets;
+}
+
+export async function setProjectSecret(
+  projectId: string,
+  key: string,
+  value: string,
+  description?: string
+): Promise<void> {
+  await post(`/projects/${encodeURIComponent(projectId)}/secrets`, {
+    key,
+    value,
+    description,
+  });
+}
+
+export async function deleteProjectSecret(
+  projectId: string,
+  key: string
+): Promise<void> {
+  await del(`/projects/${encodeURIComponent(projectId)}/secrets/${encodeURIComponent(key)}`);
+}
+
+// ============================================================================
+// PM Questions API
+// ============================================================================
+
+export interface PmQuestion {
+  id: string;
+  question: string;
+  questionType: 'secret' | 'config' | 'clarification' | 'approval';
+  context: string | null;
+  secretKey: string | null;
+  status: 'pending' | 'answered' | 'skipped' | 'auto_resolved';
+  isBlocking: boolean;
+  priority: number;
+  answer: string | null;
+  createdAt: string;
+}
+
+export async function getProjectQuestions(projectId: string): Promise<PmQuestion[]> {
+  const result = await get<{ questions: PmQuestion[] }>(
+    `/projects/${encodeURIComponent(projectId)}/questions`
+  );
+  return result.questions;
+}
+
+export async function answerQuestion(
+  projectId: string,
+  questionId: string,
+  answer: string
+): Promise<void> {
+  await post(
+    `/projects/${encodeURIComponent(projectId)}/questions/${encodeURIComponent(questionId)}/answer`,
+    { answer }
+  );
+}
+
+// ============================================================================
+// Bug Reports API
+// ============================================================================
+
+export interface BugReport {
+  id: string;
+  title: string;
+  description: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  status: string;
+  pmAnalysis: string | null;
+  storyId: string | null;
+  priority: number | null;
+  createdAt: string;
+}
+
+export async function getBugReports(projectId: string): Promise<BugReport[]> {
+  const result = await get<{ bugs: BugReport[] }>(
+    `/projects/${encodeURIComponent(projectId)}/bugs`
+  );
+  return result.bugs;
+}
+
+export async function submitBugReport(
+  projectId: string,
+  data: { title: string; description: string; errorLogs?: string; reproSteps?: string }
+): Promise<BugReport> {
+  const result = await post<{ bug: BugReport }>(
+    `/projects/${encodeURIComponent(projectId)}/bugs`,
+    data
+  );
+  return result.bug;
+}
+
+// ============================================================================
 // API Object Export (for convenience)
 // ============================================================================
 
@@ -493,6 +604,16 @@ export const api = {
   getErrorLogs,
   getRawLogs,
   getLogs,
+  // Secrets
+  getProjectSecrets,
+  setProjectSecret,
+  deleteProjectSecret,
+  // Questions
+  getProjectQuestions,
+  answerQuestion,
+  // Bug Reports
+  getBugReports,
+  submitBugReport,
 };
 
 export default api;

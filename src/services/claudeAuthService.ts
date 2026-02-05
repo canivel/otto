@@ -187,6 +187,7 @@ export async function hasValidClaudeCredentials(orgId: string): Promise<boolean>
     .select({
       status: claudeCredentials.status,
       expiresAt: claudeCredentials.expiresAt,
+      oauthToken: claudeCredentials.oauthToken,
     })
     .from(claudeCredentials)
     .where(eq(claudeCredentials.orgId, orgId))
@@ -202,7 +203,12 @@ export async function hasValidClaudeCredentials(orgId: string): Promise<boolean>
     return false;
   }
 
-  // Check expiration (with 5 minute buffer)
+  // OAuth token is long-lived and doesn't track expiration — if present, credentials are valid
+  if (cred.oauthToken) {
+    return true;
+  }
+
+  // Fall back to checking full credentials expiration (with 5 minute buffer)
   if (cred.expiresAt) {
     const now = new Date();
     const bufferMs = 5 * 60 * 1000; // 5 minutes

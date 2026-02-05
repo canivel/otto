@@ -4,7 +4,7 @@ import { FolderOpen, Clock } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
-import type { Project } from '@/stores/projectStore';
+import type { Project, Story } from '@/stores/projectStore';
 
 interface ProjectCardProps {
   project: Project;
@@ -31,19 +31,23 @@ function StatusBadge({ isRunning }: { isRunning: boolean }) {
   );
 }
 
+function getAllStories(project: Project): Story[] {
+  return project.prds?.flatMap((p) => p.stories) ?? [];
+}
+
 function getCurrentStory(project: Project): string | null {
-  if (!project.prd?.stories) return null;
-  const inProgressStory = project.prd.stories.find(
+  const stories = getAllStories(project);
+  if (stories.length === 0) return null;
+  const inProgressStory = stories.find(
     (story) => story.status === 'in_progress'
   );
-  return inProgressStory ? inProgressStory.id : null;
+  return inProgressStory ? (inProgressStory.storyId ?? inProgressStory.id) : null;
 }
 
 function getLastActivityTime(project: Project): string | null {
-  // Try to get the last activity from the PRD's updatedAt timestamp
-  // or from stories' updatedAt timestamps
-  if (project.prd?.stories) {
-    const latestUpdatedAt = project.prd.stories
+  const stories = getAllStories(project);
+  if (stories.length > 0) {
+    const latestUpdatedAt = stories
       .map((s) => s.updatedAt)
       .filter((d): d is string => d !== null && d !== undefined)
       .sort()
@@ -52,13 +56,13 @@ function getLastActivityTime(project: Project): string | null {
       return latestUpdatedAt;
     }
   }
-  // Fall back to addedAt
-  return project.addedAt;
+  return project.createdAt ?? null;
 }
 
 export function ProjectCard({ project }: ProjectCardProps) {
-  const storyCount = project.storyCount ?? project.prd?.stories?.length ?? 0;
-  const doneCount = project.doneCount ?? project.prd?.stories?.filter((s) => s.status === 'done').length ?? 0;
+  const allStories = getAllStories(project);
+  const storyCount = project.storyCount ?? allStories.length;
+  const doneCount = project.doneCount ?? allStories.filter((s) => s.status === 'done').length;
   const isRunning = project.isRunning ?? (project.inProgressCount ?? 0) > 0;
   const currentStory = getCurrentStory(project);
   const lastActivity = getLastActivityTime(project);
@@ -74,9 +78,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
             </div>
             <StatusBadge isRunning={isRunning} />
           </div>
-          <CardDescription className="truncate font-mono text-xs">
-            {project.path}
-          </CardDescription>
+          {project.description && (
+            <CardDescription className="truncate text-xs">
+              {project.description}
+            </CardDescription>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Progress bar */}

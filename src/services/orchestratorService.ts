@@ -32,6 +32,7 @@ import {
   type SystemWarning,
   type SystemWarningsSummary,
 } from './systemWarningsService.js';
+import { hasBlockingQuestions } from './pmQuestionService.js';
 
 /**
  * Orchestrator configuration
@@ -314,24 +315,44 @@ async function getActiveProjects(): Promise<ProjectOrchestration[]> {
 export async function findNextWork(projectId: string): Promise<WorkItem | null> {
   const db = getDb();
 
-  // Get current PRD for the project
-  const prdResult = await db
-    .select({ id: prds.id })
-    .from(prds)
-    .where(eq(prds.projectId, projectId))
-    .orderBy(desc(prds.version))
-    .limit(1);
+  // Gate: Check if project has unanswered blocking questions
+  try {
+    if (await hasBlockingQuestions(projectId)) {
+      logger.info('[Orchestrator] Project has blocking questions, skipping', { projectId });
+      return null;
+    }
+  } catch (error) {
+    logger.warn('[Orchestrator] Failed to check blocking questions', {
+      projectId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 
-  const prdId = prdResult[0]?.id;
-  if (!prdId) {
+  // Get ALL PRDs for the project (a project can have multiple named PRDs)
+  // Only include approved PRDs and mini-PRDs (which auto-approve since they're user-initiated)
+  const prdResults = await db
+    .select({ id: prds.id, status: prds.status, isMiniPrd: prds.isMiniPrd })
+    .from(prds)
+    .where(eq(prds.projectId, projectId));
+
+  if (prdResults.length === 0) {
     return null;
   }
 
-  // Get all stories for this PRD, ordered by priority DESC, then storyId ASC
+  // Filter to approved PRDs + mini-PRDs (auto-approved)
+  const eligiblePrdIds = prdResults
+    .filter(p => p.status === 'approved' || p.isMiniPrd)
+    .map(p => p.id);
+
+  if (eligiblePrdIds.length === 0) {
+    return null; // No approved PRDs
+  }
+
+  // Get all stories across eligible PRDs, ordered by priority DESC, then storyId ASC
   const allStories = await db
     .select()
     .from(stories)
-    .where(eq(stories.prdId, prdId))
+    .where(inArray(stories.prdId, eligiblePrdIds))
     .orderBy(desc(stories.priority), stories.storyId);
 
   // Create a map of storyId to status for dependency checking
@@ -386,7 +407,7 @@ export async function findNextWork(projectId: string): Promise<WorkItem | null> 
 
     return {
       projectId,
-      prdId,
+      prdId: story.prdId,
       storyId: story.storyId,
       storyUuid: story.id,
       priority: story.priority,
@@ -541,31 +562,30 @@ async function selectBestAgent(
 async function checkProjectCompletion(projectId: string): Promise<void> {
   const db = getDb();
 
-  // Get current PRD
-  const prdResult = await db
+  // Get ALL PRDs for the project
+  const prdResults = await db
     .select({ id: prds.id })
     .from(prds)
-    .where(eq(prds.projectId, projectId))
-    .orderBy(desc(prds.version))
-    .limit(1);
+    .where(eq(prds.projectId, projectId));
 
-  const prdId = prdResult[0]?.id;
-  if (!prdId) return;
+  if (prdResults.length === 0) return;
 
-  // Check if any stories are not done
+  const prdIds = prdResults.map(p => p.id);
+
+  // Check if any stories across ALL PRDs are not done
   const pendingStories = await db
     .select({ id: stories.id })
     .from(stories)
     .where(
       and(
-        eq(stories.prdId, prdId),
+        inArray(stories.prdId, prdIds),
         ne(stories.status, 'done')
       )
     )
     .limit(1);
 
   if (pendingStories.length === 0) {
-    // All stories are done!
+    // All stories across all PRDs are done!
     await db
       .update(projectOrchestration)
       .set({
@@ -574,7 +594,7 @@ async function checkProjectCompletion(projectId: string): Promise<void> {
       })
       .where(eq(projectOrchestration.projectId, projectId));
 
-    logger.info('[Orchestrator] Project completed', { projectId });
+    logger.info('[Orchestrator] Project completed - all PRDs done', { projectId });
   }
 }
 
@@ -584,52 +604,32 @@ async function checkProjectCompletion(projectId: string): Promise<void> {
 export async function activateProject(projectId: string): Promise<ProjectOrchestration> {
   const db = getDb();
 
-  // Check if orchestration record exists
-  const existing = await db
-    .select()
-    .from(projectOrchestration)
-    .where(eq(projectOrchestration.projectId, projectId))
-    .limit(1);
-
-  if (existing.length > 0) {
-    // Update existing record
-    const updateResult = await db
-      .update(projectOrchestration)
-      .set({
+  // Use upsert to avoid race conditions when multiple stories are created concurrently
+  const result = await db
+    .insert(projectOrchestration)
+    .values({
+      projectId,
+      status: 'active',
+      maxConcurrentRuns: 1,
+      activeRunCount: 0,
+    })
+    .onConflictDoUpdate({
+      target: projectOrchestration.projectId,
+      set: {
         status: 'active',
         pausedReason: null,
         updatedAt: new Date(),
-      })
-      .where(eq(projectOrchestration.projectId, projectId))
-      .returning();
+      },
+    })
+    .returning();
 
-    const updated = updateResult[0];
-    if (!updated) {
-      throw new Error('Failed to update project orchestration');
-    }
-
-    logger.info('[Orchestrator] Project activated', { projectId });
-    return updated;
-  } else {
-    // Create new record
-    const insertResult = await db
-      .insert(projectOrchestration)
-      .values({
-        projectId,
-        status: 'active',
-        maxConcurrentRuns: 1,
-        activeRunCount: 0,
-      })
-      .returning();
-
-    const created = insertResult[0];
-    if (!created) {
-      throw new Error('Failed to create project orchestration');
-    }
-
-    logger.info('[Orchestrator] Project orchestration created and activated', { projectId });
-    return created;
+  const record = result[0];
+  if (!record) {
+    throw new Error('Failed to activate project orchestration');
   }
+
+  logger.info('[Orchestrator] Project activated', { projectId });
+  return record;
 }
 
 /**

@@ -145,6 +145,21 @@ export function useProjects(): AsyncState<Project[]> {
     };
   }, [fetchProjects]);
 
+  // Auto-poll for project list updates every 15 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (isMounted.current) {
+        api.getProjects().then((data) => {
+          if (isMounted.current) {
+            setProjects(data);
+          }
+        }).catch(() => {});
+      }
+    }, 15_000);
+
+    return () => clearInterval(interval);
+  }, [setProjects]);
+
   return {
     data: projects.length > 0 ? projects : null,
     isLoading,
@@ -249,6 +264,28 @@ export function useProject(id: string | null): AsyncState<Project> {
       isMounted.current = false;
     };
   }, [id, fetchProject, setSelectedProject, subscribe]);
+
+  // Auto-poll for updates every 10 seconds so story/run state changes
+  // are reflected in the UI without requiring a manual page refresh
+  useEffect(() => {
+    if (!id) return;
+
+    const interval = setInterval(() => {
+      if (isMounted.current) {
+        // Silent refetch - don't show loading state
+        api.getProject(id).then((project) => {
+          if (isMounted.current) {
+            setData(project);
+            updateProject(id, project);
+          }
+        }).catch(() => {
+          // Silently ignore poll errors
+        });
+      }
+    }, 10_000);
+
+    return () => clearInterval(interval);
+  }, [id, updateProject]);
 
   return {
     data,

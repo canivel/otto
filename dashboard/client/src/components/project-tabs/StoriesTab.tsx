@@ -197,6 +197,13 @@ function StoryCard({ story, allStories, onClick }: StoryCardProps) {
             {story.title}
           </p>
 
+          {/* PRD name badge */}
+          {story.prdName && (
+            <span className="inline-block px-1.5 py-0.5 text-[10px] font-medium rounded bg-muted text-muted-foreground">
+              {story.prdName}
+            </span>
+          )}
+
           {/* Blocked dependencies */}
           {blocked && unmetDeps.length > 0 && (
             <p className="text-xs text-muted-foreground">
@@ -495,7 +502,19 @@ export function StoriesTab({ project }: StoriesTabProps) {
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const stories = project.prd?.stories ?? [];
+  // Aggregate stories from all PRDs, annotating each with its PRD name
+  const stories = useMemo(() => {
+    if (!project.prds || project.prds.length === 0) return [];
+    return project.prds.flatMap((prd) =>
+      prd.stories.map((s) => ({
+        ...s,
+        // Use storyId for display, fallback to id
+        id: s.storyId ?? s.id,
+        prdName: prd.name,
+      }))
+    );
+  }, [project.prds]);
+
   const groupedStories = useMemo(
     () => groupStoriesByStatus(stories),
     [stories]
@@ -513,7 +532,7 @@ export function StoriesTab({ project }: StoriesTabProps) {
     }
   };
 
-  if (!project.prd || stories.length === 0) {
+  if (!project.prds || project.prds.length === 0 || stories.length === 0) {
     return (
       <Card>
         <CardHeader>
@@ -523,7 +542,7 @@ export function StoriesTab({ project }: StoriesTabProps) {
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Circle className="h-12 w-12 text-muted-foreground/30 mb-4" />
             <p className="text-muted-foreground">
-              No stories found in the PRD
+              No stories found. Create a PRD or submit a feature request to generate stories.
             </p>
           </div>
         </CardContent>

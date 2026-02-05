@@ -5,3 +5,6 @@ export { LogsTab } from './LogsTab';
 export { ProgressTab } from './ProgressTab';
 export { GuardrailsTab } from './GuardrailsTab';
 export { MetricsTab } from './MetricsTab';
+export { SettingsTab } from './SettingsTab';
+export { BugReportsTab } from './BugReportsTab';
+export { QuestionsPanel } from './QuestionsPanel';

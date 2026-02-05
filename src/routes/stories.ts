@@ -17,6 +17,7 @@ import {
   type StoryStatus,
 } from '../services/storyService.js';
 import { reviewAndImproveStory } from '../services/manualStoryReviewService.js';
+import { activateProject } from '../services/orchestratorService.js';
 
 const router = Router({ mergeParams: true });
 
@@ -267,6 +268,11 @@ async function createStoryHandler(req: Request, res: Response): Promise<void> {
     // Trigger PM Agent review asynchronously (don't block response)
     reviewAndImproveStory(newStory.id).catch((error) => {
       console.error('[CreateStory] PM Agent review failed:', error);
+    });
+
+    // Ensure project orchestration is active so the orchestrator picks up the new story
+    activateProject(projectId).catch((error) => {
+      console.error('[CreateStory] Failed to activate project orchestration:', error);
     });
 
     res.status(201).json({

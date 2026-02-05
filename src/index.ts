@@ -46,6 +46,10 @@ import deploymentProvidersRouter from './routes/deploymentProviders.js';
 import projectDeploymentsRouter from './routes/projectDeployments.js';
 import { featureRequestsRouter } from './routes/featureRequests.js';
 import { githubIssueSyncRouter, githubWebhookRouter } from './routes/githubIssueSync.js';
+import { skillsRouter, skillsStandaloneRouter } from './routes/skills.js';
+import { projectSecretsRouter } from './routes/projectSecrets.js';
+import { pmQuestionsRouter } from './routes/pmQuestions.js';
+import { bugReportsRouter } from './routes/bugReports.js';
 import { initWebSocketServer, closeWebSocketServer } from './websocket/index.js';
 import { createRunWorker, stopRunWorker } from './workers/index.js';
 import { createEvaluationWorker, stopEvaluationWorker } from './workers/evaluationWorker.js';
@@ -178,6 +182,19 @@ app.use('/api/projects/:projectId/feature-requests', apiRateLimiter, featureRequ
 
 // GitHub issue sync routes (project-level)
 app.use('/api/projects/:projectId/github-issues', apiRateLimiter, githubIssueSyncRouter);
+
+// Skills routes (project-level and standalone)
+app.use('/api/projects/:projectId/skills', apiRateLimiter, skillsRouter);
+app.use('/api/skills', apiRateLimiter, skillsStandaloneRouter);
+
+// Project secrets routes (encrypted env vars)
+app.use('/api/projects/:projectId/secrets', apiRateLimiter, projectSecretsRouter);
+
+// PM Questions routes (PM agent questions to users)
+app.use('/api/projects/:projectId/questions', apiRateLimiter, pmQuestionsRouter);
+
+// Bug reports routes (user-submitted bugs triaged by PM)
+app.use('/api/projects/:projectId/bugs', apiRateLimiter, bugReportsRouter);
 
 // GitHub webhooks (no auth - uses signature verification)
 app.use('/api/github/webhooks', githubWebhookRouter);

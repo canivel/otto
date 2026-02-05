@@ -30,6 +30,8 @@ import {
 } from '../services/prdGenerationLogService.js';
 import {
   createOrUpdatePrd,
+  listProjectPrds,
+  getStoriesByPrdId,
   type PrdContent,
   type AuditContext as PrdAuditContext,
 } from '../services/prdService.js';
@@ -327,6 +329,41 @@ async function getProjectHandler(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    // Fetch all PRDs for this project with their stories
+    const projectPrds = await listProjectPrds(project.id);
+    const prdsWithStories = await Promise.all(
+      projectPrds.map(async (prd) => {
+        const prdStories = await getStoriesByPrdId(prd.id);
+        return {
+          id: prd.id,
+          name: prd.name,
+          version: prd.version,
+          content: prd.content,
+          isMiniPrd: prd.isMiniPrd,
+          featureRequestId: prd.featureRequestId,
+          createdAt: prd.createdAt,
+          updatedAt: prd.updatedAt,
+          stories: prdStories.map((s) => ({
+            id: s.id,
+            storyId: s.storyId,
+            title: s.title,
+            description: s.description,
+            status: s.status,
+            dependsOn: s.dependsOn,
+            acceptanceCriteria: s.acceptanceCriteria,
+            completedAt: s.completedAt,
+            createdAt: s.createdAt,
+          })),
+        };
+      })
+    );
+
+    // Compute story counts across all PRDs
+    const allStories = prdsWithStories.flatMap((p) => p.stories);
+    const storyCount = allStories.length;
+    const doneCount = allStories.filter((s) => s.status === 'done').length;
+    const inProgressCount = allStories.filter((s) => s.status === 'in_progress').length;
+
     res.status(200).json({
       project: {
         id: project.id,
@@ -340,6 +377,11 @@ async function getProjectHandler(req: Request, res: Response): Promise<void> {
         status: project.status,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
+        prds: prdsWithStories,
+        storyCount,
+        doneCount,
+        inProgressCount,
+        isRunning: inProgressCount > 0,
       },
     });
   } catch (error) {

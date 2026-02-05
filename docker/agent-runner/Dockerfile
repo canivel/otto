@@ -99,14 +99,22 @@ ENV PATH="/home/agent/.venv/bin:$PATH"
 # Install OpenAI Python SDK (alternative to Node.js SDK)
 RUN pip install --no-cache-dir openai
 
-# Switch back to root to copy entrypoint
+# Switch back to root to copy entrypoint and skills
 USER root
 
 # Create workspace directory (will be mounted as emptyDir volume)
 RUN mkdir -p /workspace && chown agent:agent /workspace
 
+# Create directory for platform skills and copy them
+# Skills provide domain-specific instructions for agents (testing, patterns, etc.)
+# Build context must be project root: docker build -f docker/agent-runner/Dockerfile .
+RUN mkdir -p /home/agent/.otto-skills/platform
+COPY --chown=agent:agent skills/ /home/agent/.otto-skills/platform/
+
 # Copy entrypoint script
-COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+# When built from project root: docker/agent-runner/entrypoint.sh
+# When built from docker/agent-runner/: entrypoint.sh
+COPY --chmod=755 docker/agent-runner/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # Switch to agent user for runtime
 USER agent

@@ -526,7 +526,7 @@ function LoadingState() {
  */
 export function MetricsTab({ project }: MetricsTabProps) {
   const { data: runs, isLoading } = useRuns(project.id);
-  const stories = project.prd?.stories;
+  const stories = project.prds?.flatMap((p) => p.stories);
 
   // Compute all metrics
   const storyCompletionData = useMemo(

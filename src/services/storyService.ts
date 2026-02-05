@@ -89,22 +89,50 @@ async function logAuditEvent(
 }
 
 /**
- * Get the current PRD ID for a project
+ * Get ALL PRD IDs for a project (supports multiple named PRDs)
  *
  * @param projectId - Project ID
- * @returns Current PRD ID or null if no PRD exists
+ * @returns Array of PRD IDs, or empty array if no PRDs exist
  */
-async function getCurrentPrdId(projectId: string): Promise<string | null> {
+async function getProjectPrdIds(projectId: string): Promise<string[]> {
   const db = getDb();
 
   const result = await db
     .select({ id: prds.id })
     .from(prds)
-    .where(eq(prds.projectId, projectId))
+    .where(eq(prds.projectId, projectId));
+
+  return result.map(r => r.id);
+}
+
+/**
+ * Get the main (non-mini) PRD ID for a project, used for creating new stories
+ *
+ * @param projectId - Project ID
+ * @returns Main PRD ID or null if no PRD exists
+ */
+async function getMainPrdId(projectId: string): Promise<string | null> {
+  const db = getDb();
+
+  const result = await db
+    .select({ id: prds.id })
+    .from(prds)
+    .where(and(eq(prds.projectId, projectId), eq(prds.isMiniPrd, false)))
     .orderBy(desc(prds.version))
     .limit(1);
 
-  return result[0]?.id ?? null;
+  // Fall back to any PRD if no main PRD exists
+  if (!result[0]) {
+    const fallback = await db
+      .select({ id: prds.id })
+      .from(prds)
+      .where(eq(prds.projectId, projectId))
+      .orderBy(desc(prds.version))
+      .limit(1);
+    return fallback[0]?.id ?? null;
+  }
+
+  return result[0].id;
 }
 
 /**
@@ -166,14 +194,14 @@ export async function listStories(
   const db = getDb();
   const { projectId, status } = options;
 
-  // Get current PRD for the project
-  const prdId = await getCurrentPrdId(projectId);
-  if (!prdId) {
+  // Get ALL PRDs for the project (supports multiple named PRDs)
+  const prdIds = await getProjectPrdIds(projectId);
+  if (prdIds.length === 0) {
     return { stories: [], total: 0 };
   }
 
-  // Build query
-  let query = db.select().from(stories).where(eq(stories.prdId, prdId));
+  // Build query across all PRDs
+  let query = db.select().from(stories).where(inArray(stories.prdId, prdIds));
 
   // Apply status filter if provided
   if (status) {
@@ -181,12 +209,12 @@ export async function listStories(
       query = db
         .select()
         .from(stories)
-        .where(and(eq(stories.prdId, prdId), inArray(stories.status, status)));
+        .where(and(inArray(stories.prdId, prdIds), inArray(stories.status, status)));
     } else {
       query = db
         .select()
         .from(stories)
-        .where(and(eq(stories.prdId, prdId), eq(stories.status, status)));
+        .where(and(inArray(stories.prdId, prdIds), eq(stories.status, status)));
     }
   }
 
@@ -214,17 +242,17 @@ export async function getStory(
 ): Promise<StoryWithDependencies | null> {
   const db = getDb();
 
-  // Get current PRD for the project
-  const prdId = await getCurrentPrdId(projectId);
-  if (!prdId) {
+  // Get ALL PRDs for the project
+  const prdIds = await getProjectPrdIds(projectId);
+  if (prdIds.length === 0) {
     return null;
   }
 
-  // Get the requested story
+  // Get the requested story from any PRD
   const result = await db
     .select()
     .from(stories)
-    .where(and(eq(stories.prdId, prdId), eq(stories.storyId, storyId)))
+    .where(and(inArray(stories.prdId, prdIds), eq(stories.storyId, storyId)))
     .limit(1);
 
   const story = result[0];
@@ -232,11 +260,11 @@ export async function getStory(
     return null;
   }
 
-  // Get all stories for dependency resolution
+  // Get all stories across all PRDs for dependency resolution
   const allStories = await db
     .select()
     .from(stories)
-    .where(eq(stories.prdId, prdId));
+    .where(inArray(stories.prdId, prdIds));
 
   // Create a map of storyId to story for dependency resolution
   const storyMap = new Map<string, Story>();
@@ -283,17 +311,17 @@ export async function getStory(
 async function generateNextStoryId(projectId: string): Promise<string> {
   const db = getDb();
 
-  // Get current PRD for the project
-  const prdId = await getCurrentPrdId(projectId);
-  if (!prdId) {
+  // Get ALL PRDs for the project to avoid ID collisions
+  const prdIds = await getProjectPrdIds(projectId);
+  if (prdIds.length === 0) {
     return 'US-001';
   }
 
-  // Get all existing stories to find the highest number
+  // Get all existing stories across all PRDs to find the highest number
   const existingStories = await db
     .select({ storyId: stories.storyId })
     .from(stories)
-    .where(eq(stories.prdId, prdId));
+    .where(inArray(stories.prdId, prdIds));
 
   let maxNum = 0;
   for (const story of existingStories) {
@@ -336,8 +364,8 @@ export async function createStory(
 ): Promise<StoryWithDependencies | null> {
   const db = getDb();
 
-  // Get current PRD for the project
-  const prdId = await getCurrentPrdId(projectId);
+  // New manual stories go into the main (non-mini) PRD
+  const prdId = await getMainPrdId(projectId);
   if (!prdId) {
     return null;
   }
@@ -414,17 +442,17 @@ export async function updateStory(
 ): Promise<StoryWithDependencies | null> {
   const db = getDb();
 
-  // Get current PRD for the project
-  const prdId = await getCurrentPrdId(projectId);
-  if (!prdId) {
+  // Get ALL PRDs for the project (story could be in any PRD)
+  const prdIds = await getProjectPrdIds(projectId);
+  if (prdIds.length === 0) {
     return null;
   }
 
-  // Get the existing story
+  // Get the existing story from any PRD
   const existing = await db
     .select()
     .from(stories)
-    .where(and(eq(stories.prdId, prdId), eq(stories.storyId, storyId)))
+    .where(and(inArray(stories.prdId, prdIds), eq(stories.storyId, storyId)))
     .limit(1);
 
   if (!existing[0]) {
@@ -446,11 +474,11 @@ export async function updateStory(
     }
   }
 
-  // Perform update
+  // Perform update using the story's actual PRD ID
   const updated = await db
     .update(stories)
     .set(updateValues)
-    .where(and(eq(stories.prdId, prdId), eq(stories.storyId, storyId)))
+    .where(and(eq(stories.prdId, existing[0].prdId), eq(stories.storyId, storyId)))
     .returning();
 
   const story = updated[0];

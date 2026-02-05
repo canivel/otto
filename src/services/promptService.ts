@@ -19,6 +19,7 @@ import { type PrdContent } from './prdService.js';
 import { getContextForAgent } from './agentContextService.js';
 import { selectAgentForStoryFromProject } from './projectAgentService.js';
 import { getLatestRecommendations } from './agentEvaluationService.js';
+import { getSkillsForRun, formatSkillsForPrompt } from './skillService.js';
 
 /**
  * Context required for prompt generation
@@ -239,8 +240,9 @@ function generatePromptTemplate(params: {
   orgContext?: string | undefined;
   pmFeedback?: string[] | undefined;
   agentRole?: string | undefined;
+  skillsBlock?: string | undefined;
 }): string {
-  const { project, prdContent, story, qualityGates, recentProgress, context, orgContext, pmFeedback, agentRole } = params;
+  const { project, prdContent, story, qualityGates, recentProgress, context, orgContext, pmFeedback, agentRole, skillsBlock } = params;
 
   const repoRoot = context.repoRoot ?? '/workspace';
   const iteration = context.iteration ?? 1;
@@ -302,7 +304,7 @@ If the story details are empty or missing, STOP and report that the PRD story fo
 - Do NOT edit the PRD JSON (status is handled by the loop).
 - All changes made during the run must be committed (including updates to progress/logs).
  - Before committing, perform a final **security**, **performance**, and **regression** review of your changes.
-
+${skillsBlock ? `\n${skillsBlock}\n` : ''}
 ## Your Task (Do this in order)
 1. Read ${guardrailsPath} before any code changes.
 2. Read ${errorsLogPath} for repeated failures to avoid.
@@ -310,23 +312,24 @@ If the story details are empty or missing, STOP and report that the PRD story fo
 4. Read ${progressPath} for codebase patterns and recent story context.
 5. If you need details about a previous story's implementation, check ${runsDir} for the relevant run summary files (e.g., \`run-*-iter-*.md\`).
 6. Fully audit and read all necessary files to understand the task end-to-end before implementing. Do not assume missing functionality.
-7. If ${agentsPath} exists, follow its build/test instructions.
-8. Implement only the tasks that belong to ${story.id}.
-9. Run verification commands listed in the story, the global quality gates, and in ${agentsPath} (if required).
-10. If the project has a build or dev workflow, run what applies:
+7. Review the available skills listed above. If a skill is relevant to your story, read its SKILL.md for detailed guidance and patterns.
+8. If ${agentsPath} exists, follow its build/test instructions.
+9. Implement only the tasks that belong to ${story.id}.
+10. Run verification commands listed in the story, the global quality gates, and in ${agentsPath} (if required).
+11. If the project has a build or dev workflow, run what applies:
     - Build step (e.g., \`npm run build\`) if defined.
     - Dev server (e.g., \`npm run dev\`, \`wrangler dev\`) if it is the normal validation path.
     - Confirm no runtime/build errors in the console.
-11. Perform a brief audit before committing:
+12. Perform a brief audit before committing:
     - **Security:** check for obvious vulnerabilities or unsafe handling introduced by your changes.
     - **Performance:** check for avoidable regressions (extra queries, heavy loops, unnecessary re-renders).
     - **Regression:** verify existing behavior that could be impacted still works.
-12. If No-commit is false, commit changes using the \`$commit\` skill.
+13. If No-commit is false, read the commit skill at \`${repoRoot}/.otto/skills/commit/SKILL.md\` (if available), then commit following its conventions.
     - Stage everything: \`git add -A\`
     - Confirm a clean working tree after commit: \`git status --porcelain\` should be empty.
     - After committing, capture the commit hash and subject using:
       \`git show -s --format="%h %s" HEAD\`.
-13. Update ${progressPath} - see Progress Entry Format below.
+14. Update ${progressPath} - see Progress Entry Format below.
 
 ## Progress Entry Format
 
@@ -479,6 +482,20 @@ export async function generatePrompt(context: PromptContext): Promise<GeneratedP
     }
   }
 
+  // Load skills for this run based on agent type and project
+  let skillsBlock: string | undefined;
+  try {
+    const skillDefs = await getSkillsForRun({
+      agentType: selectedAgent?.type ?? null,
+      projectId: context.projectId,
+    });
+    if (skillDefs.length > 0) {
+      skillsBlock = formatSkillsForPrompt(skillDefs, context.repoRoot ?? '/workspace/repo');
+    }
+  } catch (error) {
+    console.warn('Failed to load skills for run:', error);
+  }
+
   // Generate the prompt
   const prompt = generatePromptTemplate({
     project,
@@ -490,6 +507,7 @@ export async function generatePrompt(context: PromptContext): Promise<GeneratedP
     orgContext,
     pmFeedback,
     agentRole,
+    skillsBlock,
   });
 
   // Build metadata

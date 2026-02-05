@@ -357,12 +357,10 @@ function getWebSocketUrl(): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
 
-  // In development with Vite, we use the proxy configured in vite.config.ts
-  // The frontend runs on port 5173 and proxies WebSocket to 4242
-  // But we can also connect directly to the backend
+  // In development with Vite, use the proxy configured in vite.config.ts
+  // The frontend runs on port 5173 and proxies /ws to the backend
   if (import.meta.env.DEV) {
-    // Connect directly to the backend WebSocket server in development
-    return 'ws://localhost:4242';
+    return `ws://${window.location.host}/ws`;
   }
 
   // In production, WebSocket runs on the same server as the API

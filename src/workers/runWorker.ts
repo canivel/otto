@@ -21,6 +21,7 @@ import {
   createRunPod,
   deletePod,
   getOrgNamespace,
+  getPodLogs,
   getPodStatus,
   streamPodLogs,
   type PodInfo,
@@ -45,10 +46,12 @@ import { uploadRunArtifacts } from '../services/storageService.js';
 import { enqueueEvaluationJob } from '../queues/evaluationQueue.js';
 import { getProjectPmAgent } from '../services/projectAgentService.js';
 import { decrementActiveRunCount } from '../services/orchestratorService.js';
-import {
-  updateFeatureRequestFromStoryProgress,
-} from '../services/featureRequestService.js';
-import { closeGitHubIssue } from '../services/githubIssueSyncService.js';
+// Feature request and GitHub issue sync services used by handlePodCompletion
+// when feature stories complete (imported dynamically when needed)
+import { getOAuthToken } from '../services/claudeAuthService.js';
+import { recordHeartbeat } from '../services/heartbeatService.js';
+import { getProjectSkills } from '../services/skillService.js';
+import { getProjectSecretsForPod } from '../services/projectSecretsService.js';
 
 /**
  * Worker instance singleton
@@ -73,6 +76,8 @@ async function updateRunStatus(
     tokensUsed?: number;
     commitSha?: string;
     metadata?: Record<string, unknown>;
+    podName?: string;
+    podNamespace?: string;
   }
 ): Promise<void> {
   const db = getDb();
@@ -117,6 +122,20 @@ async function getNumericInstallationId(installationUuid: string): Promise<numbe
     .where(eq(githubInstallations.id, installationUuid))
     .limit(1);
   return result[0]?.installationId ?? null;
+}
+
+/**
+ * Get GitHub account login for a GitHub installation
+ * Used to set the git author for commits to match the project owner
+ */
+async function getInstallationAccountLogin(installationUuid: string): Promise<string | null> {
+  const db = getDb();
+  const result = await db
+    .select({ accountLogin: githubInstallations.accountLogin })
+    .from(githubInstallations)
+    .where(eq(githubInstallations.id, installationUuid))
+    .limit(1);
+  return result[0]?.accountLogin ?? null;
 }
 
 /**
@@ -179,6 +198,9 @@ async function checkForGitPushFailure(runId: string): Promise<string | null> {
       }
       if (log.content.includes('[OTTO_COMMIT_RESULT] COMMIT_FAILED')) {
         return 'Git commit failed';
+      }
+      if (log.content.includes('[OTTO_COMMIT_RESULT] NO_CHANGES')) {
+        return 'No changes were committed — agent produced no work';
       }
     }
 
@@ -349,42 +371,11 @@ async function handlePodCompletion(
     }
     await updateRunStatus(runId, 'success', updateFields);
 
-    // Update story status to done if we have a story
+    // Keep story in_progress — PM evaluation will mark it done if approved
+    // This prevents stories being marked done before the PM validates the work
     if (storyId) {
-      try {
-        await updateStoryStatusByUuid(storyId, 'done');
-        console.log(`[RunWorker] Story ${storyId} marked as done`);
-        await addSystemLog(runId, `[system] Story marked as done`);
-
-        // Check if this story is part of a feature request and update its status
-        const db = getDb();
-        const storyRecord = await db
-          .select()
-          .from(stories)
-          .where(eq(stories.id, storyId))
-          .limit(1);
-
-        if (storyRecord[0]?.featureRequestId) {
-          const featureRequestId = storyRecord[0].featureRequestId;
-          const systemContext = {
-            userId: 'system',
-            orgId: orgId,
-          };
-
-          // Update feature request progress
-          const updatedFr = await updateFeatureRequestFromStoryProgress(featureRequestId, systemContext);
-
-          // If feature request is completed, close the GitHub issue
-          if (updatedFr?.status === 'completed' && updatedFr.source === 'github_issue') {
-            console.log(`[RunWorker] Feature request ${featureRequestId} completed, closing GitHub issue`);
-            const comment = `## Otto Agent - Feature Complete\n\nAll stories for this feature request have been completed and merged.\n\nCommit: ${commitSha || 'N/A'}`;
-            await closeGitHubIssue(featureRequestId, orgId, comment);
-            await addSystemLog(runId, `[system] GitHub issue closed for feature request`);
-          }
-        }
-      } catch (error) {
-        console.warn(`[RunWorker] Failed to update story status:`, error);
-      }
+      console.log(`[RunWorker] Run ${runId} completed for story ${storyId}, awaiting PM evaluation`);
+      await addSystemLog(runId, `[system] Run completed, awaiting PM evaluation`);
     }
 
     // Record usage after successful run
@@ -443,6 +434,19 @@ async function handlePodCompletion(
         });
         console.log(`[RunWorker] Queued PM evaluation for run ${runId}`);
         await addSystemLog(runId, `[system] PM evaluation queued`);
+
+        // Update lastValidatedAt to prevent PM Monitor from flagging as stuck
+        // while the evaluation is still processing
+        if (storyId) {
+          try {
+            const db = getDb();
+            await db.update(stories)
+              .set({ lastValidatedAt: new Date() })
+              .where(eq(stories.id, storyId));
+          } catch (tsErr) {
+            console.warn(`[RunWorker] Failed to update lastValidatedAt for story ${storyId}:`, tsErr);
+          }
+        }
       }
     } catch (evalError) {
       // Evaluation queuing failure should not fail the run
@@ -545,30 +549,42 @@ async function streamAndStoreLogs(
   namespace: string,
   abortSignal: { aborted: boolean }
 ): Promise<void> {
-  try {
-    // Check for existing logs (for log rotation/resume)
-    const lastTimestamp = await getLastLogTimestamp(runId);
-    const sinceSeconds = lastTimestamp
-      ? Math.max(1, Math.floor((Date.now() - lastTimestamp.getTime()) / 1000))
-      : undefined;
+  const MAX_RETRIES = 6;
+  const RETRY_DELAY_MS = 5000;
 
-    // Add system log indicating start of streaming
-    await addSystemLog(runId, `[system] Starting log stream from pod ${podName}`);
+  await addSystemLog(runId, `[system] Starting log stream from pod ${podName}`);
 
-    // Stream logs from the pod
-    const logOptions = sinceSeconds ? { sinceSeconds } : undefined;
-    for await (const chunk of streamPodLogs(podName, namespace, logOptions)) {
-      if (abortSignal.aborted) {
-        break;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    if (abortSignal.aborted) return;
+
+    try {
+      // Check for existing logs (for log rotation/resume)
+      const lastTimestamp = await getLastLogTimestamp(runId);
+      const sinceSeconds = lastTimestamp
+        ? Math.max(1, Math.floor((Date.now() - lastTimestamp.getTime()) / 1000))
+        : undefined;
+
+      // Stream logs from the pod
+      const logOptions = sinceSeconds ? { sinceSeconds } : undefined;
+      for await (const chunk of streamPodLogs(podName, namespace, logOptions)) {
+        if (abortSignal.aborted) {
+          return;
+        }
+
+        // Process and store the log chunk
+        await processLogChunk(runId, chunk);
       }
-
-      // Process and store the log chunk
-      await processLogChunk(runId, chunk);
+      // Stream ended normally (pod completed)
+      return;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      if (attempt < MAX_RETRIES - 1 && !abortSignal.aborted) {
+        console.warn(`[RunWorker] Log streaming attempt ${attempt + 1} failed for run ${runId}, retrying in ${RETRY_DELAY_MS}ms: ${errorMessage}`);
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+      } else {
+        console.warn(`[RunWorker] Log streaming ended for run ${runId}: ${errorMessage}`);
+      }
     }
-  } catch (error) {
-    // Log streaming errors are non-fatal - pod may have terminated
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.warn(`[RunWorker] Log streaming ended for run ${runId}: ${errorMessage}`);
   }
 }
 
@@ -619,12 +635,41 @@ async function waitForPodWithLogStreaming(
         // Flush any remaining logs
         await flushLogs(runId);
 
+        // Fallback: fetch ALL pod logs in case streaming missed them
+        // This handles the case where streaming never connected (HTTP 400 early on)
+        try {
+          const existingLogs = await getRunLogs(runId, { type: 'stdout', limit: 1 });
+          if (existingLogs.total === 0) {
+            console.log(`[RunWorker] No streamed logs found for run ${runId}, fetching full pod logs as fallback`);
+            await addSystemLog(runId, `[system] Fetching pod logs (streaming missed them)`);
+            const logStream = await getPodLogs(podName, namespace);
+            if (logStream) {
+              const chunks: string[] = [];
+              for await (const chunk of logStream) {
+                chunks.push(chunk.toString());
+              }
+              const fullLog = chunks.join('');
+              if (fullLog.length > 0) {
+                await processLogChunk(runId, fullLog);
+                await flushLogs(runId);
+                console.log(`[RunWorker] Fallback log fetch captured ${fullLog.length} bytes for run ${runId}`);
+              }
+            }
+          }
+        } catch (fallbackErr) {
+          console.warn(`[RunWorker] Fallback log fetch failed for run ${runId}:`, fallbackErr);
+        }
+
         // Add completion system log
         const statusMsg = podInfo.status === 'succeeded' ? 'completed successfully' : 'failed';
         await addSystemLog(runId, `[system] Pod ${podName} ${statusMsg}`);
 
         return podInfo;
       }
+
+      // Update heartbeat so health monitor knows the run is still active
+      // (Claude --print mode produces no output while processing)
+      await recordHeartbeat(runId).catch(() => {});
 
       // Wait before polling again
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
@@ -663,13 +708,29 @@ async function processRunJob(
 ): Promise<RunJobResult> {
   const { runId, projectId, storyId, agent } = job.data;
 
+  // Guard: check if this run is already completed/failed (stale retry after server restart)
+  const db = getDb();
+  const [currentRun] = await db.select({ status: runs.status }).from(runs).where(eq(runs.id, runId)).limit(1);
+  if (currentRun && (currentRun.status === 'success' || currentRun.status === 'failed' || currentRun.status === 'cancelled')) {
+    console.log(`[RunWorker] Skipping run ${runId} — already ${currentRun.status}`);
+    return { runId, status: currentRun.status as 'success' | 'failed' };
+  }
+
   // Update run status to 'running' and set startedAt
   const startTime = new Date();
   await updateRunStatus(runId, 'running', { startedAt: startTime });
 
   // Update story status to 'in_progress' when run starts
+  // But don't regress a story that's already done (prevents race with duplicate runs)
   if (storyId) {
     try {
+      const db = getDb();
+      const [currentStory] = await db.select({ status: stories.status }).from(stories).where(eq(stories.id, storyId)).limit(1);
+      if (currentStory?.status === 'done') {
+        console.log(`[RunWorker] Story ${storyId} is already done, skipping run ${runId}`);
+        await updateRunStatus(runId, 'failed', { errorMessage: 'Story already completed' });
+        return { runId, status: 'failed' as const };
+      }
       await updateStoryStatusByUuid(storyId, 'in_progress');
       console.log(`[RunWorker] Story ${storyId} marked as in_progress`);
     } catch (error) {
@@ -719,7 +780,7 @@ async function processRunJob(
         projectId,
         storyId: storyId ?? null,
         orgId: project.orgId,
-        repoRoot: '/workspace',
+        repoRoot: '/workspace/repo',
         iteration: 1,
         noCommit: false,
       });
@@ -773,12 +834,50 @@ async function processRunJob(
       podEnvVars['OPENAI_API_KEY'] = config.openaiApiKey;
     }
 
-    // Claude agent uses Claude Code SDK (NOT API calls!)
-    // SDK reads credentials from ~/.claude/credentials.json (set via `claude setup-token`)
-    // NO database credentials needed - SDK handles everything
+    // Claude agent uses Claude Code SDK with OAuth token for authentication
     if (agent === 'claude') {
-      console.log(`[RunWorker] Using Claude Code SDK (credentials from ~/.claude/credentials.json)`);
-      // No credential checking or setup needed - SDK handles it automatically
+      const oauthToken = await getOAuthToken(project.orgId);
+      if (oauthToken) {
+        podEnvVars['CLAUDE_CODE_OAUTH_TOKEN'] = oauthToken;
+        console.log(`[RunWorker] Using Claude Code SDK with OAuth token`);
+      } else {
+        console.log(`[RunWorker] Using Claude Code SDK (credentials from ~/.claude/credentials.json)`);
+      }
+    }
+
+    // Set git author from the GitHub account that connected the project
+    if (project.githubInstallationId) {
+      const accountLogin = await getInstallationAccountLogin(project.githubInstallationId);
+      if (accountLogin) {
+        podEnvVars['GIT_AUTHOR_NAME'] = accountLogin;
+        podEnvVars['GIT_AUTHOR_EMAIL'] = `${accountLogin}@users.noreply.github.com`;
+        console.log(`[RunWorker] Git author set to ${accountLogin}`);
+      }
+    }
+
+    // Inject project secrets as environment variables into the pod
+    try {
+      const projectSecretsMap = await getProjectSecretsForPod(projectId);
+      const secretCount = Object.keys(projectSecretsMap).length;
+      if (secretCount > 0) {
+        Object.assign(podEnvVars, projectSecretsMap);
+        console.log(`[RunWorker] Injected ${secretCount} project secrets into pod env vars`);
+      }
+    } catch (error) {
+      console.warn('[RunWorker] Failed to load project secrets:', error);
+    }
+
+    // Load project-specific skills to inject into the pod
+    try {
+      const projectSkills = await getProjectSkills(projectId);
+      if (projectSkills.length > 0) {
+        podEnvVars['SKILLS_JSON'] = JSON.stringify(
+          projectSkills.map((s) => ({ name: s.name, content: s.content }))
+        );
+        console.log(`[RunWorker] Loaded ${projectSkills.length} project skills for injection`);
+      }
+    } catch (error) {
+      console.warn('[RunWorker] Failed to load project skills:', error);
     }
 
     podName = await createRunPod({
@@ -794,8 +893,10 @@ async function processRunJob(
       envVars: podEnvVars,
     });
 
-    // Store pod name in run metadata
+    // Store pod name in both dedicated columns and metadata
     await updateRunStatus(runId, 'running', {
+      podName,
+      podNamespace: namespace,
       metadata: { podName, namespace },
     });
 
@@ -813,7 +914,7 @@ async function processRunJob(
       runId,
       podName,
       namespace,
-      30 * 60 * 1000, // 30 minute timeout
+      45 * 60 * 1000, // 45 minute timeout
       5000 // Poll every 5 seconds
     );
 
@@ -962,6 +1063,32 @@ export function createRunWorker(concurrency = 5): Worker<RunJobData, RunJobResul
       error: error.message,
       attemptsMade: job?.attemptsMade,
     });
+
+    // Update run record in DB and clean up K8s pod when BullMQ job fails (e.g., stalled jobs)
+    if (job?.id) {
+      const runId = job.id;
+      void (async () => {
+        try {
+          await updateRunStatus(runId, 'failed', {
+            errorMessage: `Job failed: ${error.message}`,
+          });
+          const projectId = job.data?.projectId;
+          if (projectId) {
+            await decrementActiveRunCount(projectId);
+            // Clean up orphan K8s pod
+            const project = await getProject(projectId);
+            if (project) {
+              const ns = getOrgNamespace(project.orgId);
+              const podName = `run-${runId}`;
+              await deletePod(podName, ns).catch(() => {});
+              console.log(`[RunWorker] Cleaned up pod ${podName} for failed run`);
+            }
+          }
+        } catch (err) {
+          console.warn(`[RunWorker] Could not update failed run ${runId} in DB:`, err);
+        }
+      })();
+    }
   });
 
   runWorker.on('error', (error) => {

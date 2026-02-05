@@ -86,7 +86,7 @@ export interface ProjectHealthMetrics {
  * Audit log context for recording mutations
  */
 export interface AuditContext {
-  userId: string;
+  userId: string | null;
   orgId: string;
   ipAddress?: string;
 }

@@ -390,8 +390,8 @@ describe('PRD routes', () => {
       vi.mocked(getProjectByIdInOrg).mockResolvedValue(mockProject);
       vi.mocked(listPrdVersions).mockResolvedValue({
         versions: [
-          { id: 'prd-2', version: 2, createdAt: new Date() },
-          { id: 'prd-1', version: 1, createdAt: new Date() },
+          { id: 'prd-2', name: 'Main PRD', version: 2, createdAt: new Date() },
+          { id: 'prd-1', name: 'Main PRD', version: 1, createdAt: new Date() },
         ],
         total: 2,
       });

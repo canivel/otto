@@ -18,6 +18,8 @@ import {
 import logger from '../utils/logger.js';
 import { type PrdContent, type PrdStory } from './prdService.js';
 import { getOAuthToken } from './claudeAuthService.js';
+import { activateProject } from './orchestratorService.js';
+import { planSkillsForFeature } from './skillPlannerService.js';
 
 /**
  * Context from existing project for mini-PRD generation
@@ -294,17 +296,30 @@ function parseJsonResponse(output: string): MiniPrdContent {
 }
 
 /**
- * Get the next mini-PRD version number for a project
+ * Get the next version number for a named PRD within a project.
+ * Each named PRD has its own independent version sequence.
  */
-async function getNextMiniPrdVersion(projectId: string): Promise<number> {
+async function getNextPrdVersion(projectId: string, prdName: string): Promise<number> {
   const db = getDb();
 
   const result = await db
     .select({ maxVersion: sql<number>`COALESCE(MAX(${prds.version}), 0)` })
     .from(prds)
-    .where(eq(prds.projectId, projectId));
+    .where(and(eq(prds.projectId, projectId), eq(prds.name, prdName)));
 
   return (result[0]?.maxVersion ?? 0) + 1;
+}
+
+/**
+ * Generate a PRD name from a feature request title.
+ * Capitalizes each word for display purposes.
+ */
+function prdNameFromTitle(title: string): string {
+  return title
+    .trim()
+    .split(/\s+/)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
 }
 
 /**
@@ -384,15 +399,17 @@ export async function generateMiniPrd(options: GenerateMiniPrdOptions): Promise<
     log('Parsing generated Mini-PRD...', 'progress');
     const miniPrdContent = parseJsonResponse(result);
 
-    // Get next version number
-    const version = await getNextMiniPrdVersion(projectContext.projectId);
+    // Create a named PRD from the feature request title (each feature request gets its own PRD)
+    const prdName = prdNameFromTitle(featureRequest.title);
+    const version = await getNextPrdVersion(projectContext.projectId, prdName);
 
-    // Store the mini-PRD
+    // Store the mini-PRD with its own name and version sequence
     const db = getDb();
     const prdResult = await db
       .insert(prds)
       .values({
         projectId: projectContext.projectId,
+        name: prdName,
         version,
         content: miniPrdContent as unknown as Record<string, unknown>,
         isMiniPrd: true,
@@ -413,6 +430,27 @@ export async function generateMiniPrd(options: GenerateMiniPrdOptions): Promise<
       miniPrdContent,
       featureRequest.priority
     );
+
+    // Plan skills for the feature request (non-blocking)
+    try {
+      const description = miniPrdContent.featureOverview || featureRequest.description || '';
+      await planSkillsForFeature(
+        projectContext.projectId,
+        featureRequest.title,
+        description,
+        projectContext.orgId
+      );
+      log('Skills planned for feature', 'info');
+    } catch (error) {
+      logger.warn('Skill planning failed for feature (non-fatal)', {
+        featureRequestId: featureRequest.id,
+        error: error instanceof Error ? error.message : 'Unknown',
+      });
+    }
+
+    // Reactivate orchestration so the orchestrator picks up the new stories
+    // (it may have been marked 'completed' when previous PRD stories were all done)
+    await activateProject(projectContext.projectId);
 
     logger.info('Mini-PRD generated successfully', {
       featureRequestId: featureRequest.id,
@@ -476,6 +514,7 @@ export async function getProjectContext(projectId: string): Promise<ProjectConte
   return {
     projectId,
     projectName: project.name,
+    orgId: project.orgId,
     existingPrd: prdContent,
     existingStories,
     repoUrl: project.githubRepoUrl ?? undefined,

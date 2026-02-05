@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useLogs } from '@/hooks/useApi';
 import type { Project, Story } from '@/stores/projectStore';
 import type { ActivityEvent } from '@/lib/api';
+import { QuestionsPanel } from './QuestionsPanel';
 
 interface OverviewTabProps {
   project: Project;
@@ -294,8 +295,10 @@ function ActivityEventItem({ event }: { event: ActivityEvent }) {
  * and current iteration info when running.
  */
 export function OverviewTab({ project }: OverviewTabProps) {
-  const stories = project.prd?.stories;
-  const qualityGates = project.prd?.qualityGates;
+  // Aggregate stories and quality gates from all PRDs
+  const stories = project.prds?.flatMap((p) => p.stories);
+  // Merge quality gates from all PRD content
+  const qualityGates = project.prds?.flatMap((p) => p.content?.qualityGates ?? []);
   const currentStory = getCurrentStory(stories);
   const isRunning = currentStory !== null;
 
@@ -305,6 +308,9 @@ export function OverviewTab({ project }: OverviewTabProps) {
       {isRunning && currentStory && (
         <CurrentIterationCard story={currentStory} />
       )}
+
+      {/* PM Questions - shown when there are pending questions */}
+      <QuestionsPanel projectId={project.id} />
 
       {/* Main Grid: Story Summary and Quality Gates */}
       <div className="grid gap-6 md:grid-cols-2">

@@ -10,9 +10,12 @@ import {
   getCurrentPrd,
   getPrdByVersion,
   listPrdVersions,
+  listProjectPrds,
   createOrUpdatePrd,
   getStoriesByPrdId,
   validatePrdContent,
+  approvePrd,
+  rejectPrd,
   type AuditContext,
   type PrdContent,
 } from '../services/prdService.js';
@@ -85,7 +88,9 @@ async function getCurrentPrdHandler(req: Request, res: Response): Promise<void> 
     const projectExists = await verifyProject(projectId, orgReq.org.id, res);
     if (!projectExists) return;
 
-    const prd = await getCurrentPrd(projectId);
+    // Support ?name= query param to fetch a specific named PRD
+    const prdName = typeof req.query.name === 'string' ? req.query.name : undefined;
+    const prd = await getCurrentPrd(projectId, prdName);
 
     if (!prd) {
       res.status(404).json({
@@ -102,6 +107,7 @@ async function getCurrentPrdHandler(req: Request, res: Response): Promise<void> 
       prd: {
         id: prd.id,
         projectId: prd.projectId,
+        name: prd.name,
         version: prd.version,
         content: prd.content,
         createdAt: prd.createdAt,
@@ -165,13 +171,15 @@ async function createOrUpdatePrdHandler(req: Request, res: Response): Promise<vo
 
     const prdContent = content as PrdContent;
     const context = buildAuditContext(orgReq);
+    const prdName = typeof req.body.name === 'string' ? req.body.name : 'Main PRD';
 
-    const { prd, stories } = await createOrUpdatePrd(projectId, prdContent, context);
+    const { prd, stories } = await createOrUpdatePrd(projectId, prdContent, context, prdName);
 
     res.status(201).json({
       prd: {
         id: prd.id,
         projectId: prd.projectId,
+        name: prd.name,
         version: prd.version,
         content: prd.content,
         createdAt: prd.createdAt,
@@ -219,11 +227,13 @@ async function listPrdHistoryHandler(req: Request, res: Response): Promise<void>
     const projectExists = await verifyProject(projectId, orgReq.org.id, res);
     if (!projectExists) return;
 
-    const result = await listPrdVersions(projectId);
+    const prdName = typeof req.query.name === 'string' ? req.query.name : undefined;
+    const result = await listPrdVersions(projectId, prdName);
 
     res.status(200).json({
       versions: result.versions.map((v) => ({
         id: v.id,
+        name: v.name,
         version: v.version,
         createdAt: v.createdAt,
       })),
@@ -276,7 +286,8 @@ async function getPrdByVersionHandler(req: Request, res: Response): Promise<void
     const projectExists = await verifyProject(projectId, orgReq.org.id, res);
     if (!projectExists) return;
 
-    const prd = await getPrdByVersion(projectId, versionNum);
+    const prdName = typeof req.query.name === 'string' ? req.query.name : undefined;
+    const prd = await getPrdByVersion(projectId, versionNum, prdName);
 
     if (!prd) {
       res.status(404).json({
@@ -293,6 +304,7 @@ async function getPrdByVersionHandler(req: Request, res: Response): Promise<void
       prd: {
         id: prd.id,
         projectId: prd.projectId,
+        name: prd.name,
         version: prd.version,
         content: prd.content,
         createdAt: prd.createdAt,
@@ -319,6 +331,49 @@ async function getPrdByVersionHandler(req: Request, res: Response): Promise<void
   }
 }
 
+/**
+ * GET /api/projects/:projectId/prd/list
+ * List all distinct PRDs for a project (latest version of each named PRD)
+ */
+async function listProjectPrdsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { projectId } = req.params;
+
+    if (!projectId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    const projectExists = await verifyProject(projectId, orgReq.org.id, res);
+    if (!projectExists) return;
+
+    const prdList = await listProjectPrds(projectId);
+
+    res.status(200).json({
+      prds: prdList.map((p) => ({
+        id: p.id,
+        projectId: p.projectId,
+        name: p.name,
+        version: p.version,
+        isMiniPrd: p.isMiniPrd,
+        featureRequestId: p.featureRequestId,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      })),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to list PRDs';
+    res.status(500).json({
+      error: 'ListFailed',
+      message,
+    });
+  }
+}
+
 // Wire up routes with requireOrgContext middleware
 // Note: These routes are mounted under /api/projects/:projectId/prd
 router.get('/', requireOrgContext, (req: Request, res: Response): void => {
@@ -329,12 +384,72 @@ router.post('/', requireOrgContext, (req: Request, res: Response): void => {
   void createOrUpdatePrdHandler(req, res);
 });
 
+router.get('/list', requireOrgContext, (req: Request, res: Response): void => {
+  void listProjectPrdsHandler(req, res);
+});
+
 router.get('/history', requireOrgContext, (req: Request, res: Response): void => {
   void listPrdHistoryHandler(req, res);
 });
 
 router.get('/:version', requireOrgContext, (req: Request, res: Response): void => {
   void getPrdByVersionHandler(req, res);
+});
+
+/**
+ * POST /api/projects/:projectId/prd/:id/approve
+ * Approve a PRD for execution
+ */
+router.post('/:id/approve', requireOrgContext, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { projectId, id } = req.params;
+
+    if (!projectId || !id) {
+      res.status(400).json({ error: 'BadRequest', message: 'Missing projectId or PRD id' });
+      return;
+    }
+
+    const projectExists = await verifyProject(projectId, orgReq.org.id, res);
+    if (!projectExists) return;
+
+    const prd = await approvePrd(id);
+    res.status(200).json({ prd: { id: prd.id, status: prd.status, reviewedAt: prd.reviewedAt } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to approve PRD';
+    res.status(400).json({ error: 'ApproveFailed', message });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/prd/:id/reject
+ * Reject a PRD with review notes
+ */
+router.post('/:id/reject', requireOrgContext, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { projectId, id } = req.params;
+
+    if (!projectId || !id) {
+      res.status(400).json({ error: 'BadRequest', message: 'Missing projectId or PRD id' });
+      return;
+    }
+
+    const { notes } = req.body;
+    if (!notes || typeof notes !== 'string') {
+      res.status(400).json({ error: 'BadRequest', message: 'Rejection notes are required' });
+      return;
+    }
+
+    const projectExists = await verifyProject(projectId, orgReq.org.id, res);
+    if (!projectExists) return;
+
+    const prd = await rejectPrd(id, notes);
+    res.status(200).json({ prd: { id: prd.id, status: prd.status, reviewedAt: prd.reviewedAt, reviewNotes: prd.reviewNotes } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to reject PRD';
+    res.status(400).json({ error: 'RejectFailed', message });
+  }
 });
 
 export { router as prdsRouter };

@@ -19,6 +19,7 @@ import {
   populateSecretsFromProvider,
   setupVercelProjectIfNeeded,
 } from '../services/deploymentService.js';
+import { syncAllSecretsToDeployment } from '../services/projectSecretsService.js';
 import {
   setSecret,
   setSecrets,
@@ -135,9 +136,17 @@ router.post('/:projectId/deployment', async (req: Request, res: Response, next: 
       }
     }
 
+    // Sync project secrets to new deployment environments
+    let projectSecretsSynced = 0;
+    try {
+      projectSecretsSynced = await syncAllSecretsToDeployment(projectId);
+    } catch (syncError) {
+      console.warn('Failed to sync project secrets to deployment:', syncError);
+    }
+
     // Return the full deployment config
     const deployment = await getProjectDeploymentConfig(projectId);
-    res.status(201).json({ id, deployment, secretsPopulated, vercelSetup });
+    res.status(201).json({ id, deployment, secretsPopulated, projectSecretsSynced, vercelSetup });
   } catch (error) {
     next(error);
   }

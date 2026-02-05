@@ -5,7 +5,7 @@
  */
 
 import { spawn } from 'child_process';
-import { eq, and, desc, lt, sql, ne, or, isNull, count, inArray, gte } from 'drizzle-orm';
+import { eq, and, desc, lt, sql, ne, or, isNull, count, inArray, gte, notExists } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
 import {
   projects,
@@ -142,6 +142,7 @@ async function getStuckStories(
   if (prdIds.length === 0) return [];
 
   // Get stories that have been in_progress with no recent run activity
+  // Exclude stories that have an active (running) run - those are actively being worked on
   const result = await db
     .select()
     .from(stories)
@@ -152,6 +153,29 @@ async function getStuckStories(
         or(
           isNull(stories.lastValidatedAt),
           lt(stories.lastValidatedAt, threshold)
+        ),
+        // Don't flag stories as stuck if they have an active run
+        notExists(
+          db.select({ id: runs.id })
+            .from(runs)
+            .where(
+              and(
+                eq(runs.storyId, stories.id),
+                eq(runs.status, 'running')
+              )
+            )
+        ),
+        // Don't flag stories with a recent successful run awaiting PM evaluation
+        notExists(
+          db.select({ id: runs.id })
+            .from(runs)
+            .where(
+              and(
+                eq(runs.storyId, stories.id),
+                eq(runs.status, 'success'),
+                gte(runs.completedAt, threshold)
+              )
+            )
         )
       )
     );
@@ -611,6 +635,26 @@ export async function remediateIssue(
 
   switch (issue.type) {
     case 'stuck_story': {
+      // Safety check: don't reopen if there's an active run for this story
+      const activeRuns = await db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.storyId, issue.affectedEntityId),
+            eq(runs.status, 'running')
+          )
+        )
+        .limit(1);
+
+      if (activeRuns.length > 0) {
+        logger.info('[PMMonitor] Skipping stuck_story remediation - story has active run', {
+          storyId: issue.affectedEntityId,
+          runId: activeRuns[0]?.id,
+        });
+        return null;
+      }
+
       // Reopen stuck story with feedback
       const result = await db
         .update(stories)

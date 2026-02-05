@@ -14,6 +14,8 @@ import {
   type Story,
   type NewStory,
 } from '../db/schema/index.js';
+import { planSkillsForPrd } from './skillPlannerService.js';
+import { generateQuestionsForPrd } from './pmQuestionService.js';
 
 /**
  * Story data from PRD JSON
@@ -121,6 +123,7 @@ export interface ValidationResult {
 export interface ListPrdVersionsResult {
   versions: Array<{
     id: string;
+    name: string;
     version: number;
     createdAt: Date;
   }>;
@@ -258,22 +261,52 @@ export function validatePrdContent(content: unknown): ValidationResult {
 }
 
 /**
- * Get the current (latest version) PRD for a project
+ * Get the current (latest version) PRD for a project, optionally filtered by name.
  *
  * @param projectId - Project ID
+ * @param prdName - PRD name (defaults to 'Main PRD')
  * @returns Latest PRD or null if none exists
  */
-export async function getCurrentPrd(projectId: string): Promise<PRD | null> {
+export async function getCurrentPrd(projectId: string, prdName?: string): Promise<PRD | null> {
   const db = getDb();
+
+  const conditions = [eq(prds.projectId, projectId)];
+  if (prdName) {
+    conditions.push(eq(prds.name, prdName));
+  }
 
   const result = await db
     .select()
     .from(prds)
-    .where(eq(prds.projectId, projectId))
+    .where(and(...conditions))
     .orderBy(desc(prds.version))
     .limit(1);
 
   return result[0] ?? null;
+}
+
+/**
+ * List all distinct PRDs for a project (grouped by name, showing latest version of each).
+ */
+export async function listProjectPrds(projectId: string): Promise<PRD[]> {
+  const db = getDb();
+
+  // Get the latest version of each named PRD using a subquery
+  const result = await db
+    .select()
+    .from(prds)
+    .where(
+      and(
+        eq(prds.projectId, projectId),
+        eq(
+          prds.version,
+          sql`(SELECT MAX(p2.version) FROM prds p2 WHERE p2.project_id = ${prds.projectId} AND p2.name = ${prds.name})`
+        )
+      )
+    )
+    .orderBy(prds.name);
+
+  return result;
 }
 
 /**
@@ -285,14 +318,20 @@ export async function getCurrentPrd(projectId: string): Promise<PRD | null> {
  */
 export async function getPrdByVersion(
   projectId: string,
-  version: number
+  version: number,
+  prdName?: string
 ): Promise<PRD | null> {
   const db = getDb();
+
+  const conditions = [eq(prds.projectId, projectId), eq(prds.version, version)];
+  if (prdName) {
+    conditions.push(eq(prds.name, prdName));
+  }
 
   const result = await db
     .select()
     .from(prds)
-    .where(and(eq(prds.projectId, projectId), eq(prds.version, version)))
+    .where(and(...conditions))
     .limit(1);
 
   return result[0] ?? null;
@@ -305,24 +344,31 @@ export async function getPrdByVersion(
  * @returns List of PRD versions with metadata
  */
 export async function listPrdVersions(
-  projectId: string
+  projectId: string,
+  prdName?: string
 ): Promise<ListPrdVersionsResult> {
   const db = getDb();
+
+  const conditions = [eq(prds.projectId, projectId)];
+  if (prdName) {
+    conditions.push(eq(prds.name, prdName));
+  }
 
   const versionList = await db
     .select({
       id: prds.id,
+      name: prds.name,
       version: prds.version,
       createdAt: prds.createdAt,
     })
     .from(prds)
-    .where(eq(prds.projectId, projectId))
+    .where(and(...conditions))
     .orderBy(desc(prds.version));
 
   const countResult = await db
     .select({ value: count() })
     .from(prds)
-    .where(eq(prds.projectId, projectId));
+    .where(and(...conditions));
 
   return {
     versions: versionList,
@@ -396,17 +442,19 @@ async function upsertStoriesFromPrd(
 export async function createOrUpdatePrd(
   projectId: string,
   content: PrdContent,
-  context: AuditContext
+  context: AuditContext,
+  prdName: string = 'Main PRD'
 ): Promise<{ prd: PRD; stories: Story[] }> {
   const db = getDb();
 
-  // Get current PRD to determine next version
-  const currentPrd = await getCurrentPrd(projectId);
+  // Get current PRD for this name to determine next version
+  const currentPrd = await getCurrentPrd(projectId, prdName);
   const nextVersion = currentPrd ? currentPrd.version + 1 : 1;
 
   // Create new PRD version
   const newPrd: NewPRD = {
     projectId,
+    name: prdName,
     version: nextVersion,
     content: content as unknown as Record<string, unknown>,
   };
@@ -420,6 +468,35 @@ export async function createOrUpdatePrd(
 
   // Extract and upsert stories
   const upsertedStories = await upsertStoriesFromPrd(prd.id, content);
+
+  // Plan skills based on PRD content (non-blocking — don't fail PRD creation if skill planning fails)
+  try {
+    const skillPlan = await planSkillsForPrd(projectId, content, context.orgId);
+    console.log(
+      `[PrdService] Skills planned for project ${projectId}: ` +
+      `${skillPlan.recommended.length} recommended, ${skillPlan.generated.length} generated`
+    );
+  } catch (error) {
+    console.warn('[PrdService] Skill planning failed (non-fatal):', error);
+  }
+
+  // Generate PM questions from PRD analysis (non-blocking)
+  try {
+    const questions = await generateQuestionsForPrd(
+      projectId,
+      prd.id,
+      content as unknown as Record<string, unknown>,
+      context.orgId
+    );
+    if (questions.length > 0) {
+      console.log(
+        `[PrdService] Generated ${questions.length} PM questions for PRD ${prd.id} ` +
+        `(${questions.filter((q) => q.isBlocking).length} blocking)`
+      );
+    }
+  } catch (error) {
+    console.warn('[PrdService] PM question generation failed (non-fatal):', error);
+  }
 
   // Log audit event
   await logAuditEvent(context, 'prd.create', prd.id, {
@@ -445,4 +522,60 @@ export async function getStoriesByPrdId(prdId: string): Promise<Story[]> {
     .from(stories)
     .where(eq(stories.prdId, prdId))
     .orderBy(stories.storyId);
+}
+
+/**
+ * Approve a PRD for execution
+ */
+export async function approvePrd(prdId: string): Promise<PRD> {
+  const db = getDb();
+
+  const [updated] = await db
+    .update(prds)
+    .set({
+      status: 'approved',
+      reviewedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(prds.id, prdId))
+    .returning();
+
+  if (!updated) throw new Error('PRD not found');
+  return updated;
+}
+
+/**
+ * Reject a PRD with review notes
+ */
+export async function rejectPrd(prdId: string, notes: string): Promise<PRD> {
+  const db = getDb();
+
+  const [updated] = await db
+    .update(prds)
+    .set({
+      status: 'rejected',
+      reviewedAt: new Date(),
+      reviewNotes: notes,
+      updatedAt: new Date(),
+    })
+    .where(eq(prds.id, prdId))
+    .returning();
+
+  if (!updated) throw new Error('PRD not found');
+  return updated;
+}
+
+/**
+ * Get the review status of a PRD
+ */
+export async function getPrdStatus(prdId: string): Promise<string | null> {
+  const db = getDb();
+
+  const [result] = await db
+    .select({ status: prds.status })
+    .from(prds)
+    .where(eq(prds.id, prdId))
+    .limit(1);
+
+  return result?.status ?? null;
 }

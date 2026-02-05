@@ -34,3 +34,8 @@ export * from './deploymentSecrets.js';
 export * from './deploymentRuns.js';
 export * from './featureRequests.js';
 export * from './githubIssueSyncConfig.js';
+export * from './skills.js';
+export * from './agentTypeSkills.js';
+export * from './projectSecrets.js';
+export * from './pmQuestions.js';
+export * from './bugReports.js';

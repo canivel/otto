@@ -19,20 +19,23 @@ export type StoryStatus = 'open' | 'in_progress' | 'done';
  */
 export interface Story {
   id: string;
+  storyId?: string;
   title: string;
-  description: string;
-  acceptanceCriteria: string[];
-  dependsOn: string[];
+  description?: string;
+  acceptanceCriteria?: string[];
+  dependsOn?: string[];
   status: StoryStatus;
+  prdName?: string;
   startedAt?: string | null;
   completedAt?: string | null;
   updatedAt?: string | null;
+  createdAt?: string | null;
 }
 
 /**
- * Parsed PRD data structure
+ * Parsed PRD content structure (the JSONB content field)
  */
-export interface Prd {
+export interface PrdContent {
   version: number;
   project: string;
   overview: string;
@@ -44,14 +47,36 @@ export interface Prd {
 }
 
 /**
+ * A named PRD with its associated stories.
+ * Each project can have multiple PRDs (e.g. "Main PRD", "Search and Map").
+ */
+export interface Prd {
+  id: string;
+  name: string;
+  version: number;
+  content: PrdContent;
+  isMiniPrd: boolean;
+  featureRequestId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  stories: Story[];
+}
+
+/**
  * Project as returned by the API
  */
 export interface Project {
   id: string;
-  path: string;
+  slug?: string;
   name: string;
-  addedAt: string;
-  prd?: Prd | null;
+  description?: string | null;
+  githubRepoUrl?: string | null;
+  defaultBranch?: string | null;
+  defaultAgent?: string | null;
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  prds?: Prd[];
   storyCount?: number;
   doneCount?: number;
   inProgressCount?: number;

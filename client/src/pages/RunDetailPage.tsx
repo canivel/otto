@@ -3,7 +3,7 @@
  * Displays run metadata, status, and logs with real-time terminal for active runs
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useOrgContext } from '@/hooks/useOrgContext'
 import { api, ApiError } from '@/lib/api'
@@ -364,7 +364,7 @@ export function RunDetailPage() {
     message: string
   } | null>(null)
 
-  // Fetch run details
+  // Fetch run details (full load with project + stories)
   const fetchRunDetails = useCallback(async () => {
     if (!projectId || !runId) return
 
@@ -398,6 +398,31 @@ export function RunDetailPage() {
       }
     } finally {
       setIsLoading(false)
+    }
+  }, [projectId, runId])
+
+  // Lightweight poll: only fetch run status (no loading state, no project/stories refetch)
+  const pollRunStatus = useCallback(async () => {
+    if (!projectId || !runId) return
+
+    try {
+      const data = await api.get<{ run: Run }>(`/api/projects/${projectId}/runs/${runId}`)
+      setRun((prev) => {
+        // Only update state if something actually changed
+        if (!prev) return data.run
+        if (
+          prev.status === data.run.status &&
+          prev.completedAt === data.run.completedAt &&
+          prev.tokensUsed === data.run.tokensUsed &&
+          prev.cost === data.run.cost &&
+          prev.durationMs === data.run.durationMs
+        ) {
+          return prev // Same reference = no re-render
+        }
+        return data.run
+      })
+    } catch {
+      // Silently ignore polling errors
     }
   }, [projectId, runId])
 
@@ -445,10 +470,19 @@ export function RunDetailPage() {
       const data = await api.get<RunActivity>(
         `/api/projects/${projectId}/runs/${runId}/activity`
       )
-      setActivity(data)
-    } catch (err) {
+      setActivity((prev) => {
+        // Only update if data actually changed
+        if (
+          prev &&
+          prev.lastHeartbeatAt === data.lastHeartbeatAt &&
+          prev.lastLogAt === data.lastLogAt
+        ) {
+          return prev
+        }
+        return data
+      })
+    } catch {
       // Activity endpoint may not exist for all runs
-      console.debug('Failed to fetch activity:', err)
     }
   }, [projectId, runId])
 
@@ -498,23 +532,26 @@ export function RunDetailPage() {
     fetchRunDetails()
   }, [fetchRunDetails])
 
+  // Fetch logs and activity once after initial run load
+  const hasLoadedRef = useRef(false)
   useEffect(() => {
-    if (run) {
+    if (run && !hasLoadedRef.current) {
+      hasLoadedRef.current = true
       fetchLogs(0)
       fetchActivity()
     }
   }, [run, fetchLogs, fetchActivity])
 
-  // Auto-refresh for pending/running runs
+  // Lightweight polling for pending/running runs (no full re-fetch, no loading flash)
   useEffect(() => {
     if (run?.status === 'pending' || run?.status === 'running') {
       const interval = setInterval(() => {
-        fetchRunDetails()
+        pollRunStatus()
         fetchActivity()
-      }, 5000) // Refresh every 5 seconds while pending/running
+      }, 5000)
       return () => clearInterval(interval)
     }
-  }, [run?.status, fetchRunDetails, fetchActivity])
+  }, [run?.status, pollRunStatus, fetchActivity])
 
   // Show org selection prompt if no org
   if (!hasOrg) {
