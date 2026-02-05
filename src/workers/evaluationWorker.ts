@@ -34,6 +34,12 @@ import {
 } from '../services/pmValidationService.js';
 import { decrementActiveRunCount } from '../services/orchestratorService.js';
 import { releaseAgent } from '../services/agentCapacityService.js';
+import {
+  verifyApiConnectivity,
+  formatConnectivityForPrompt,
+  storyNeedsConnectivityCheck,
+  type ConnectivityVerification,
+} from '../services/apiConnectivityService.js';
 
 /**
  * Maximum number of re-run attempts for a story
@@ -222,11 +228,34 @@ async function processEvaluationJob(
 
     await job.updateProgress(30);
 
+    // Verify API connectivity for stories with external dependencies
+    let connectivityVerification: ConnectivityVerification | null = null;
+    let connectivitySection = '';
+
+    if (storyNeedsConnectivityCheck(story)) {
+      console.log(`[EvaluationWorker] Running API connectivity check for story ${storyId}`);
+      try {
+        connectivityVerification = await verifyApiConnectivity(projectId, story);
+        connectivitySection = formatConnectivityForPrompt(connectivityVerification);
+        console.log(`[EvaluationWorker] Connectivity check complete: ${connectivityVerification.summary}`);
+      } catch (err) {
+        console.warn('[EvaluationWorker] API connectivity check failed:', err);
+        connectivitySection = 'API connectivity verification failed - could not test external services.';
+      }
+    }
+
+    await job.updateProgress(35);
+
     // Build PM agent system prompt with org context
     const systemPrompt = await buildAgentSystemPrompt(pmAgent, project.orgId);
 
-    // Build evaluation prompt
-    const evaluationPrompt = buildEvaluationPrompt(story, run, runLogs);
+    // Build evaluation prompt with connectivity results
+    let evaluationPrompt = buildEvaluationPrompt(story, run, runLogs);
+
+    // Append connectivity verification results if available
+    if (connectivitySection) {
+      evaluationPrompt = `${evaluationPrompt}\n\n${connectivitySection}`;
+    }
 
     await job.updateProgress(40);
 

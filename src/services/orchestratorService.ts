@@ -32,7 +32,9 @@ import {
   type SystemWarning,
   type SystemWarningsSummary,
 } from './systemWarningsService.js';
-import { hasBlockingQuestions } from './pmQuestionService.js';
+import { hasBlockingQuestions, createQuestion } from './pmQuestionService.js';
+import { scanStoryForDependencies } from './storyDependencyService.js';
+import { getProjectSecretsMetadata } from './projectSecretsService.js';
 
 /**
  * Orchestrator configuration
@@ -397,6 +399,48 @@ export async function findNextWork(projectId: string): Promise<WorkItem | null> 
 
     if (!allDepsDone) {
       continue;
+    }
+
+    // Check for required API keys/secrets before execution
+    const storyDeps = scanStoryForDependencies(story);
+    if (storyDeps.length > 0) {
+      const projectSecrets = await getProjectSecretsMetadata(projectId);
+      const secretKeys = new Set(projectSecrets.map(s => s.key));
+
+      const missingSecrets = storyDeps.filter(dep => !secretKeys.has(dep.envVarName));
+
+      if (missingSecrets.length > 0) {
+        // Create blocking questions for missing secrets
+        for (const dep of missingSecrets) {
+          try {
+            await createQuestion({
+              projectId,
+              storyId: story.id,
+              question: `Please provide your ${dep.service} API key (${dep.envVarName})`,
+              questionType: 'secret',
+              context: `Story "${story.title}" requires ${dep.service} integration for: ${dep.description}. Detected in story ${dep.detectedIn}.`,
+              secretKey: dep.envVarName,
+              isBlocking: true,
+              priority: 95,
+              createdBy: 'pm_agent',
+            });
+          } catch (err) {
+            // Question might already exist, that's OK
+            logger.debug('[Orchestrator] Question creation skipped (may already exist)', {
+              storyId: story.storyId,
+              envVar: dep.envVarName,
+              error: err,
+            });
+          }
+        }
+
+        logger.info('[Orchestrator] Story blocked - missing required API keys', {
+          storyId: story.storyId,
+          storyTitle: story.title,
+          missing: missingSecrets.map(d => d.envVarName),
+        });
+        continue; // Skip to next story until secrets are provided
+      }
     }
 
     // This story is eligible!

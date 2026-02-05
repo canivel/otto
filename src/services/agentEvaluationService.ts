@@ -116,16 +116,16 @@ Commit: {{commitSha}}
 Evaluate the work against the acceptance criteria and provide:
 
 1. **Outcome** (one of: approved, needs_revision, rejected, blocked)
-   - approved: Work meets all acceptance criteria
+   - approved: Work meets all acceptance criteria AND external API integrations work
    - needs_revision: Minor issues that can be fixed with guidance
    - rejected: Significant issues, needs complete redo
-   - blocked: Cannot evaluate due to external factors
+   - blocked: Cannot evaluate due to external factors (missing API keys, etc.)
 
 2. **Overall Score** (0-100)
 
 3. **Category Scores** (0-100 each):
    - codeQuality: Code structure, readability, patterns
-   - testCoverage: Test completeness and quality
+   - testCoverage: Test completeness and quality (including API integration tests)
    - acceptanceCriteriaMet: How well criteria are satisfied
    - documentation: Code comments and docs
 
@@ -136,6 +136,15 @@ Evaluate the work against the acceptance criteria and provide:
 6. **Improvements**: List areas needing work
 
 7. **Recommendations**: Specific action items for the next attempt (if not approved)
+
+## CRITICAL: API Integration Verification
+
+If this story involves external APIs (weather, maps, payment, email, etc.), you MUST verify:
+- API credentials are configured and valid
+- The integration code properly handles errors
+- Integration tests exist that verify the API connection
+
+**If the API Connectivity Verification section shows "failed" or "missing_credentials" for any service, you MUST NOT approve the story.** Mark it as "needs_revision" and include the API issue in your recommendations.
 
 Respond in JSON format:
 {

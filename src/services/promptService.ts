@@ -20,6 +20,7 @@ import { getContextForAgent } from './agentContextService.js';
 import { selectAgentForStoryFromProject } from './projectAgentService.js';
 import { getLatestRecommendations } from './agentEvaluationService.js';
 import { getSkillsForRun, formatSkillsForPrompt } from './skillService.js';
+import { scanStoryForDependencies, type StoryDependency } from './storyDependencyService.js';
 
 /**
  * Context required for prompt generation
@@ -224,6 +225,53 @@ function formatRecentProgress(recentRuns: RecentRunInfo[]): string {
   }
 
   return lines.join('\n');
+}
+
+/**
+ * Generate API integration test requirements for stories with external dependencies
+ */
+function generateApiIntegrationTestRequirement(
+  dependencies: StoryDependency[],
+  storyTitle: string
+): string {
+  const services = dependencies.map(d => d.service).join(', ');
+  const envVars = dependencies.map(d => d.envVarName);
+
+  const testExamples = dependencies.slice(0, 2).map(dep => {
+    return `
+  describe('${dep.service} Integration', () => {
+    it('should have ${dep.envVarName} configured', () => {
+      expect(process.env.${dep.envVarName}).toBeDefined();
+      expect(process.env.${dep.envVarName}).not.toBe('');
+    });
+
+    it('should connect to ${dep.service} API successfully', async () => {
+      // Make a lightweight test call to verify connectivity
+      // This should be a simple health check or test endpoint
+      const response = await fetch('YOUR_API_TEST_ENDPOINT');
+      expect(response.ok).toBe(true);
+    });
+  });`;
+  }).join('\n');
+
+  return `## REQUIRED: API Integration Tests
+
+This story "${storyTitle}" integrates with external services: ${services}
+
+You MUST create integration tests that verify:
+1. API credentials are configured (environment variables exist and are non-empty)
+2. API is reachable (make a lightweight test call with timeout)
+3. Response format is valid (basic validation of response structure)
+
+Required environment variables to test:
+${envVars.map(v => `- ${v}`).join('\n')}
+
+Example test patterns (create similar tests in your test files):
+\`\`\`typescript${testExamples}
+\`\`\`
+
+**CRITICAL:** DO NOT mark this story as complete without these integration tests.
+If tests fail due to missing credentials, ensure the API keys are configured in project secrets.`;
 }
 
 /**
@@ -494,6 +542,13 @@ export async function generatePrompt(context: PromptContext): Promise<GeneratedP
     }
   } catch (error) {
     console.warn('Failed to load skills for run:', error);
+  }
+
+  // Check for external API dependencies and add integration test requirements
+  const storyDeps = scanStoryForDependencies(story);
+  if (storyDeps.length > 0) {
+    const apiIntegrationGate = generateApiIntegrationTestRequirement(storyDeps, story.title);
+    qualityGates.push(apiIntegrationGate);
   }
 
   // Generate the prompt
