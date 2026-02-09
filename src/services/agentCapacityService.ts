@@ -328,6 +328,48 @@ export async function getAllActiveWork(): Promise<
 }
 
 /**
+ * Get active agent assignments for a specific project
+ * Returns which agents are currently working on which stories
+ */
+export async function getActiveAssignmentsForProject(
+  projectId: string
+): Promise<
+  Array<{
+    agentId: string;
+    agentName: string;
+    agentType: string;
+    storyId: string | null;
+    runId: string | null;
+    status: string;
+    startedAt: Date | null;
+  }>
+> {
+  const db = getDb();
+
+  const results = await db
+    .select({
+      agentId: agents.id,
+      agentName: agents.name,
+      agentType: agents.type,
+      storyId: agentWorkAssignments.storyId,
+      runId: agentWorkAssignments.runId,
+      status: agentWorkAssignments.status,
+      startedAt: agentWorkAssignments.startedAt,
+    })
+    .from(agentWorkAssignments)
+    .innerJoin(agents, eq(agentWorkAssignments.agentId, agents.id))
+    .where(
+      and(
+        eq(agentWorkAssignments.projectId, projectId),
+        inArray(agentWorkAssignments.status, ['assigned', 'working'])
+      )
+    )
+    .orderBy(sql`${agentWorkAssignments.startedAt} DESC NULLS LAST`);
+
+  return results;
+}
+
+/**
  * Clean up stale assignments
  * Assignments without a running/pending run should be marked as failed
  */
@@ -342,7 +384,7 @@ export async function cleanupStaleAssignments(): Promise<number> {
     .where(
       and(
         inArray(agentWorkAssignments.status, ['assigned', 'working']),
-        inArray(runs.status, ['success', 'failed'])
+        inArray(runs.status, ['success', 'failed', 'cancelled'])
       )
     );
 

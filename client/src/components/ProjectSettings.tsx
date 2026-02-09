@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, getProjectSecrets, setProjectSecretApi, deleteProjectSecretApi, type ProjectSecret } from '../lib/api'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import {
   Card,
@@ -60,6 +60,10 @@ import {
   History,
   ChevronDown,
   ChevronUp,
+  Key,
+  Lock,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react'
 
 // Types
@@ -1052,6 +1056,203 @@ function DangerZoneTab({
   )
 }
 
+// Environment Variables Tab Component
+function EnvironmentVariablesTab({ projectId }: { projectId: string }) {
+  const [secrets, setSecrets] = useState<ProjectSecret[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const [showAdd, setShowAdd] = useState(false)
+  const [newKey, setNewKey] = useState('')
+  const [newValue, setNewValue] = useState('')
+  const [newDescription, setNewDescription] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+
+  const fetchSecrets = useCallback(async () => {
+    try {
+      setIsLoading(true)
+      const data = await getProjectSecrets(projectId)
+      setSecrets(data)
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load secrets')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    fetchSecrets()
+  }, [fetchSecrets])
+
+  const handleAddSecret = async () => {
+    if (!newKey || !newValue) return
+    setIsSaving(true)
+    setError(null)
+    try {
+      await setProjectSecretApi(
+        projectId,
+        newKey.toUpperCase().replace(/[^A-Z0-9_]/g, '_'),
+        newValue,
+        newDescription || undefined
+      )
+      setNewKey('')
+      setNewValue('')
+      setNewDescription('')
+      setShowAdd(false)
+      await fetchSecrets()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save secret')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleDeleteSecret = async (key: string) => {
+    setError(null)
+    try {
+      await deleteProjectSecretApi(projectId, key)
+      await fetchSecrets()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete secret')
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Key className="h-5 w-5" />
+              Environment Variables
+            </CardTitle>
+            <CardDescription>
+              API keys and secrets injected into agent pods as environment variables
+            </CardDescription>
+          </div>
+          <Button onClick={() => setShowAdd(!showAdd)}>
+            <Plus className="h-4 w-4 mr-1" />
+            Add Secret
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {error && (
+          <div className="mb-4 p-3 rounded-md bg-destructive/10 text-destructive text-sm flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
+
+        {showAdd && (
+          <div className="mb-4 p-4 rounded-md border bg-muted/30 space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="secret-key" className="text-xs font-medium text-muted-foreground">Key</Label>
+                <Input
+                  id="secret-key"
+                  placeholder="OPENWEATHER_API_KEY"
+                  value={newKey}
+                  onChange={(e) => setNewKey(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="secret-value" className="text-xs font-medium text-muted-foreground">Value</Label>
+                <Input
+                  id="secret-value"
+                  type="password"
+                  placeholder="Enter secret value"
+                  value={newValue}
+                  onChange={(e) => setNewValue(e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="secret-desc" className="text-xs font-medium text-muted-foreground">Description (optional)</Label>
+              <Input
+                id="secret-desc"
+                placeholder="What is this secret used for?"
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={handleAddSecret} disabled={isSaving || !newKey || !newValue}>
+                {isSaving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                Save
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setShowAdd(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : secrets.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <Lock className="h-8 w-8 mx-auto mb-2 opacity-40" />
+            <p className="text-sm">No environment variables configured.</p>
+            <p className="text-xs mt-1">
+              Add API keys and secrets needed by your project agents.
+              The PM agent will also auto-detect and request missing keys.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {secrets.map((secret) => (
+              <div
+                key={secret.id}
+                className="flex items-center justify-between p-3 rounded-md border bg-card"
+              >
+                <div className="flex items-center gap-3">
+                  <Key className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div>
+                    <span className="font-mono text-sm font-medium">{secret.key}</span>
+                    {secret.description && (
+                      <p className="text-xs text-muted-foreground">{secret.description}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {secret.isRequired && (
+                      <Badge variant="outline" className="text-xs text-orange-600 border-orange-500/30 dark:text-orange-400">
+                        required
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="text-xs">
+                      {secret.source}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-sm text-muted-foreground">{'••••••••'}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                    onClick={() => handleDeleteSecret(secret.key)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <p className="text-xs text-muted-foreground mt-4">
+          Secrets are encrypted (AES-256-GCM) and injected into agent pods as environment variables.
+          They are never pushed to git.
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
+
 // Main ProjectSettings Component
 export function ProjectSettings({ projectId }: ProjectSettingsProps) {
   const navigate = useNavigate()
@@ -1151,6 +1352,7 @@ export function ProjectSettings({ projectId }: ProjectSettingsProps) {
       <Tabs defaultValue="general" className="w-full">
         <TabsList>
           <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="secrets">Environment Variables</TabsTrigger>
           <TabsTrigger value="webhooks">Webhooks</TabsTrigger>
           <TabsTrigger value="danger" className="text-destructive">
             Danger Zone
@@ -1159,6 +1361,10 @@ export function ProjectSettings({ projectId }: ProjectSettingsProps) {
 
         <TabsContent value="general">
           <GeneralTab project={project} onUpdate={handleUpdateProject} />
+        </TabsContent>
+
+        <TabsContent value="secrets">
+          <EnvironmentVariablesTab projectId={projectId} />
         </TabsContent>
 
         <TabsContent value="webhooks">

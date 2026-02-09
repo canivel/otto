@@ -5,10 +5,10 @@
 
 import { spawn } from 'child_process';
 import { getDb } from '../db/index.js';
-import { bugReports, stories, prds, type BugReport } from '../db/schema/index.js';
-import { eq, and, desc } from 'drizzle-orm';
+import { bugReports, stories, prds, pmQuestions, type BugReport } from '../db/schema/index.js';
+import { eq, and, desc, isNull } from 'drizzle-orm';
 import { getOAuthToken } from './claudeAuthService.js';
-import { generateQuestionsForBug } from './pmQuestionService.js';
+import { createQuestion } from './pmQuestionService.js';
 
 /**
  * Data for submitting a bug
@@ -19,19 +19,51 @@ export interface SubmitBugData {
   description: string;
   errorLogs?: string;
   reproSteps?: string;
+  /** User-specified severity (can be overridden by PM triage) */
+  severity?: 'critical' | 'high' | 'medium' | 'low';
 }
 
 /**
- * Triage result from Claude
+ * Result of submit and process flow
  */
-interface TriageResult {
+export interface SubmitAndProcessResult {
+  bug: BugReport;
+  story?: {
+    id: string;
+    storyId: string;
+    title: string;
+    priority: number;
+  } | undefined;
+  triaged: boolean;
+  storyCreated: boolean;
+}
+
+/**
+ * User input that Claude identified as needed
+ */
+interface UserInputNeeded {
+  type: 'secret' | 'config' | 'clarification';
+  question: string;
+  context: string;
+  secretKey?: string;
+  isBlocking?: boolean;
+  priority?: number;
+}
+
+/**
+ * Smart triage result from Claude CLI
+ * Includes both analysis AND what info Claude needs from users
+ */
+interface SmartTriageResult {
   severity: 'critical' | 'high' | 'medium' | 'low';
   priority: number;
   analysis: string;
+  recommendedFix?: string;
   suggestedStoryTitle: string;
   suggestedStoryDescription: string;
   acceptanceCriteria: string[];
-  needsMoreInfo: boolean;
+  /** Info Claude determined it needs from the user to resolve this */
+  userInputNeeded?: UserInputNeeded[];
 }
 
 /**
@@ -93,7 +125,11 @@ export async function getBugReport(bugId: string): Promise<BugReport | null> {
 }
 
 /**
- * Triage a bug using Claude PM analysis
+ * Triage a bug using Claude PM analysis via Claude CLI
+ *
+ * Uses Claude Code credentials (OAuth) to analyze the bug intelligently.
+ * Claude determines both the severity/priority AND what information
+ * is needed from users (API keys, config, clarification).
  */
 export async function triageBug(bugId: string, orgId: string): Promise<BugReport> {
   const db = getDb();
@@ -108,24 +144,76 @@ export async function triageBug(bugId: string, orgId: string): Promise<BugReport
     .set({ status: 'triaging', updatedAt: new Date() })
     .where(eq(bugReports.id, bugId));
 
-  // Call Claude for triage
-  const triageResult = await callClaudeForTriage(bug, orgId);
+  console.log(`[BugTriageService] Analyzing bug ${bugId} via Claude CLI`);
+  const triageResult = await callClaudeForSmartTriage(bug, orgId);
 
   if (!triageResult) {
-    // Claude triage failed — mark as triaged with defaults
+    // Claude triage failed — create a config question so the user knows
+    try {
+      await createQuestion({
+        projectId: bug.projectId,
+        question: 'Claude Code credentials are missing or expired — PM triage cannot run. Please reconnect your Claude Code OAuth token in Settings.',
+        questionType: 'config',
+        context: `Automatic triage failed for bug "${bug.title}". Without valid credentials, the PM Agent cannot analyze bugs or detect required API keys.`,
+        isBlocking: true,
+        priority: 95,
+        createdBy: 'pm_agent',
+      });
+    } catch (qErr) {
+      // Question may already exist, that's fine
+      console.warn('[BugTriageService] Failed to create triage failure question:', qErr);
+    }
+
+    // Mark as triaged with defaults
     const [updated] = await db
       .update(bugReports)
       .set({
         status: 'triaged',
         severity: 'medium',
         priority: 50,
-        pmAnalysis: 'Automatic triage failed. Manual review needed.',
+        pmAnalysis: 'Automatic triage failed — Claude Code credentials missing or expired. Reconnect in Settings.',
         updatedAt: new Date(),
       })
       .where(eq(bugReports.id, bugId))
       .returning();
 
     return updated ?? bug;
+  }
+
+  // Create any questions Claude identified as needed from the user
+  let questionsCreated = 0;
+  if (triageResult.userInputNeeded && triageResult.userInputNeeded.length > 0) {
+    for (const input of triageResult.userInputNeeded) {
+      try {
+        const questionData: Parameters<typeof createQuestion>[0] = {
+          projectId: bug.projectId,
+          question: input.question,
+          questionType: input.type as 'secret' | 'config' | 'clarification',
+          context: input.context,
+          isBlocking: input.isBlocking ?? false,
+          priority: input.priority ?? 80,
+          createdBy: 'pm_agent',
+        };
+        // Only add optional properties if they have values
+        if (bug.storyId) questionData.storyId = bug.storyId;
+        if (input.secretKey) questionData.secretKey = input.secretKey;
+
+        await createQuestion(questionData);
+        questionsCreated++;
+      } catch (err) {
+        console.warn('[BugTriageService] Failed to create question:', err);
+      }
+    }
+    console.log(`[BugTriageService] Created ${questionsCreated} questions from bug analysis`);
+  }
+
+  // Build analysis text
+  let analysisText = triageResult.analysis;
+  if (triageResult.recommendedFix) {
+    analysisText += `\n\nRecommended fix: ${triageResult.recommendedFix}`;
+  }
+  if (questionsCreated > 0) {
+    analysisText += `\n\n[PM Agent requested ${questionsCreated} user input(s) to resolve this issue]`;
   }
 
   // Update bug with triage results
@@ -135,26 +223,16 @@ export async function triageBug(bugId: string, orgId: string): Promise<BugReport
       status: 'triaged',
       severity: triageResult.severity,
       priority: triageResult.priority,
-      pmAnalysis: triageResult.analysis,
+      pmAnalysis: analysisText,
       updatedAt: new Date(),
     })
     .where(eq(bugReports.id, bugId))
     .returning();
 
-  // If PM needs more info, generate questions
-  if (triageResult.needsMoreInfo) {
-    try {
-      await generateQuestionsForBug(
-        bug.projectId,
-        bugId,
-        bug.title,
-        bug.description,
-        orgId
-      );
-    } catch (error) {
-      console.warn('[BugTriageService] Failed to generate questions for bug:', error);
-    }
-  }
+  console.log(
+    `[BugTriageService] Triage complete: severity=${triageResult.severity}, ` +
+    `priority=${triageResult.priority}, questionsCreated=${questionsCreated}`
+  );
 
   return updated ?? bug;
 }
@@ -245,39 +323,205 @@ export async function createStoryFromBug(
 }
 
 /**
- * Call Claude CLI to triage a bug
+ * Submit and fully process a bug in one call
+ * 1. Creates the bug report
+ * 2. Runs PM triage via Claude
+ * 3. Creates a story from the bug (if severity warrants)
+ * 4. Returns everything for the orchestrator to pick up
  */
-async function callClaudeForTriage(
+export async function submitAndProcessBug(
+  data: SubmitBugData,
+  orgId: string
+): Promise<SubmitAndProcessResult> {
+  // Step 1: Submit the bug
+  const bug = await submitBug(data);
+
+  console.log(
+    `[BugTriageService] Bug ${bug.id} submitted: "${data.title}" ` +
+    `(user severity: ${data.severity ?? 'not specified'})`
+  );
+
+  // Step 2: Triage via PM Agent
+  let triaged = false;
+  let triagedBug = bug;
+
+  try {
+    triagedBug = await triageBug(bug.id, orgId);
+    triaged = true;
+    console.log(
+      `[BugTriageService] Bug ${bug.id} triaged: severity=${triagedBug.severity}, priority=${triagedBug.priority}`
+    );
+  } catch (error) {
+    console.warn('[BugTriageService] Triage failed, using defaults:', error);
+    // Use user-provided severity if triage fails
+    const db = getDb();
+    const defaultPriority = data.severity
+      ? { critical: 95, high: 80, medium: 50, low: 20 }[data.severity]
+      : 50;
+
+    const [updated] = await db
+      .update(bugReports)
+      .set({
+        status: 'triaged',
+        severity: data.severity ?? 'medium',
+        priority: defaultPriority,
+        pmAnalysis: 'Manual triage required - automatic triage unavailable.',
+        updatedAt: new Date(),
+      })
+      .where(eq(bugReports.id, bug.id))
+      .returning();
+
+    triagedBug = updated ?? bug;
+    triaged = true;
+  }
+
+  // Step 3: Auto-create story for critical/high severity bugs
+  let storyCreated = false;
+  let storyInfo: SubmitAndProcessResult['story'];
+
+  const autoCreateThreshold: Array<BugReport['severity']> = ['critical', 'high'];
+  if (triaged && autoCreateThreshold.includes(triagedBug.severity)) {
+    try {
+      const { storyId } = await createStoryFromBug(bug.id);
+
+      // Fetch the created story to return details
+      const db = getDb();
+      const [createdStory] = await db
+        .select()
+        .from(stories)
+        .where(eq(stories.id, storyId))
+        .limit(1);
+
+      if (createdStory) {
+        storyInfo = {
+          id: createdStory.id,
+          storyId: createdStory.storyId,
+          title: createdStory.title,
+          priority: createdStory.priority,
+        };
+        storyCreated = true;
+
+        // Link triage-created questions to the new story
+        // (questions were created during triageBug() before the story existed)
+        try {
+          const linked = await db
+            .update(pmQuestions)
+            .set({ storyId: createdStory.id, updatedAt: new Date() })
+            .where(
+              and(
+                eq(pmQuestions.projectId, bug.projectId),
+                eq(pmQuestions.status, 'pending'),
+                isNull(pmQuestions.storyId)
+              )
+            )
+            .returning({ id: pmQuestions.id });
+          if (linked.length > 0) {
+            console.log(`[BugTriageService] Linked ${linked.length} triage questions to story ${createdStory.storyId}`);
+          }
+        } catch (linkErr) {
+          console.warn('[BugTriageService] Failed to link questions to story:', linkErr);
+        }
+
+        console.log(
+          `[BugTriageService] Auto-created story ${createdStory.storyId} from critical/high bug`
+        );
+      }
+    } catch (error) {
+      console.warn('[BugTriageService] Auto story creation failed:', error);
+    }
+  } else if (triaged) {
+    console.log(
+      `[BugTriageService] Bug ${bug.id} severity ${triagedBug.severity} below auto-create threshold`
+    );
+  }
+
+  // Refresh bug status after all operations
+  const finalBug = await getBugReport(bug.id);
+
+  return {
+    bug: finalBug ?? triagedBug,
+    story: storyInfo,
+    triaged,
+    storyCreated,
+  };
+}
+
+/**
+ * Call Claude CLI to perform smart triage of a bug
+ *
+ * This uses Claude Code OAuth credentials to ask Claude to:
+ * 1. Analyze the bug intelligently
+ * 2. Determine severity and priority
+ * 3. Identify what information is needed from the user (API keys, config, clarification)
+ */
+async function callClaudeForSmartTriage(
   bug: BugReport,
   orgId: string
-): Promise<TriageResult | null> {
+): Promise<SmartTriageResult | null> {
   const oauthToken = await getOAuthToken(orgId);
   if (!oauthToken) {
     console.warn('[BugTriageService] No OAuth token, skipping Claude triage');
     return null;
   }
 
-  const prompt = `You are a PM agent triaging a bug report. Analyze this bug and provide a structured assessment.
+  const prompt = `You are a PM agent triaging a bug report. Analyze this bug thoroughly and provide a structured assessment.
 
 BUG TITLE: ${bug.title}
 BUG DESCRIPTION: ${bug.description}
 ${bug.errorLogs ? `ERROR LOGS:\n${bug.errorLogs}` : ''}
 ${bug.reproSteps ? `REPRODUCTION STEPS: ${bug.reproSteps}` : ''}
 
-Provide your triage assessment as a JSON object with these fields:
-- severity: "critical" | "high" | "medium" | "low"
-  - critical: System crash, data loss, security vulnerability
-  - high: Major feature broken, affects many users
-  - medium: Feature partially broken, has workaround
-  - low: Cosmetic issue, minor inconvenience
-- priority: 0-100 (higher = more urgent)
-- analysis: Your brief assessment of the root cause and impact
-- suggestedStoryTitle: A clear story title for the fix
-- suggestedStoryDescription: Detailed description for the developer
-- acceptanceCriteria: Array of strings defining what "fixed" means
-- needsMoreInfo: boolean - true if you need more information from the user
+## Your Task
 
-IMPORTANT: Return ONLY valid JSON. No markdown, no explanations.`;
+1. **Analyze the bug** - Determine the root cause based on the information provided
+2. **Assess severity and priority** - How critical is this issue?
+3. **Identify what's missing** - What information do you need from the user to fully resolve this?
+
+## Important: User Input Detection
+
+Look for signs that indicate the user needs to provide something:
+- **API Keys/Secrets**: Error messages about authentication, 401/403 errors, "API key" mentions, missing credentials
+- **Configuration**: Missing environment variables, unset options, config file issues
+- **Clarification**: Ambiguous requirements, unclear expected behavior, missing reproduction details
+
+If you identify that information is needed from the user, include it in the "userInputNeeded" array.
+
+## Response Format
+
+Return ONLY a valid JSON object with these fields:
+
+{
+  "severity": "critical" | "high" | "medium" | "low",
+  "priority": 0-100,
+  "analysis": "Your assessment of what's broken and why",
+  "recommendedFix": "How to fix this issue",
+  "suggestedStoryTitle": "Story title for the fix",
+  "suggestedStoryDescription": "Detailed description for the developer",
+  "acceptanceCriteria": ["Criterion 1", "Criterion 2"],
+  "userInputNeeded": [
+    {
+      "type": "secret" | "config" | "clarification",
+      "question": "The question to ask the user",
+      "context": "Why this is needed",
+      "secretKey": "ENV_VAR_NAME (only for secret type)",
+      "isBlocking": true/false,
+      "priority": 0-100
+    }
+  ]
+}
+
+Severity guidelines:
+- critical: System crash, data loss, security vulnerability
+- high: Major feature broken, affects many users
+- medium: Feature partially broken, has workaround
+- low: Cosmetic issue, minor inconvenience
+
+userInputNeeded types:
+- secret: API keys, tokens, passwords (isBlocking: true, provide secretKey)
+- config: Settings, options, preferences (isBlocking: false usually)
+- clarification: Missing info to understand the bug (isBlocking: false)
+
+IMPORTANT: Return ONLY valid JSON. No markdown, no explanations outside the JSON.`;
 
   return new Promise((resolve) => {
     let stdout = '';
@@ -310,33 +554,48 @@ IMPORTANT: Return ONLY valid JSON. No markdown, no explanations.`;
       stdout += data.toString();
     });
 
-    child.on('error', () => resolve(null));
+    let resolved = false;
+    const safeResolve = (value: SmartTriageResult | null) => {
+      if (!resolved) {
+        resolved = true;
+        clearTimeout(timeout);
+        resolve(value);
+      }
+    };
+
+    child.on('error', () => safeResolve(null));
 
     child.on('close', (code) => {
       if (code !== 0) {
-        resolve(null);
+        console.warn('[BugTriageService] Claude CLI exited with code', code);
+        safeResolve(null);
         return;
       }
 
       try {
         const jsonMatch = stdout.match(/\{[\s\S]*\}/);
         if (!jsonMatch) {
-          resolve(null);
+          console.warn('[BugTriageService] No JSON found in Claude response');
+          safeResolve(null);
           return;
         }
-        const result = JSON.parse(jsonMatch[0]) as TriageResult;
-        resolve(result);
-      } catch {
-        resolve(null);
+        const result = JSON.parse(jsonMatch[0]) as SmartTriageResult;
+        safeResolve(result);
+      } catch (err) {
+        console.warn('[BugTriageService] Failed to parse Claude response:', err);
+        safeResolve(null);
       }
     });
 
-    // Timeout after 2 minutes
+    // Timeout after 60 seconds (more time for thorough analysis)
     const timeout = setTimeout(() => {
-      child.kill('SIGTERM');
-      resolve(null);
-    }, 2 * 60 * 1000);
-
-    child.on('close', () => clearTimeout(timeout));
+      try {
+        child.kill(); // No signal arg for Windows compatibility
+      } catch {
+        // Ignore kill errors
+      }
+      console.warn('[BugTriageService] Claude CLI timed out');
+      safeResolve(null);
+    }, 60 * 1000);
   });
 }

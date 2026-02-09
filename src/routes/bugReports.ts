@@ -12,6 +12,8 @@ import {
   getBugReport,
   triageBug,
   createStoryFromBug,
+  submitAndProcessBug,
+  type SubmitBugData,
 } from '../services/bugTriageService.js';
 
 const router = Router({ mergeParams: true });
@@ -74,7 +76,7 @@ async function submitBugHandler(req: Request, res: Response): Promise<void> {
 
     if (!(await verifyProject(projectId, orgReq.org.id, res))) return;
 
-    const { title, description, errorLogs, reproSteps } = req.body;
+    const { title, description, errorLogs, reproSteps, severity } = req.body;
 
     if (!title || typeof title !== 'string') {
       res.status(400).json({ error: 'BadRequest', message: 'title is required' });
@@ -85,7 +87,7 @@ async function submitBugHandler(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const bugData: { projectId: string; title: string; description: string; errorLogs?: string; reproSteps?: string } = {
+    const bugData: SubmitBugData = {
       projectId,
       title,
       description,
@@ -96,12 +98,76 @@ async function submitBugHandler(req: Request, res: Response): Promise<void> {
     if (typeof reproSteps === 'string' && reproSteps) {
       bugData.reproSteps = reproSteps;
     }
+    if (severity && ['critical', 'high', 'medium', 'low'].includes(severity)) {
+      bugData.severity = severity;
+    }
 
     const bug = await submitBug(bugData);
     res.status(201).json({ bug });
   } catch (error) {
     console.error('[BugReports] Error submitting bug:', error);
     res.status(500).json({ error: 'InternalError', message: 'Failed to submit bug report' });
+  }
+}
+
+/**
+ * POST /api/projects/:projectId/bugs/quick
+ * Quick bug submission: submits, triages, and creates story in one call
+ * For critical/high severity bugs, automatically creates a story for agents to pick up
+ */
+async function quickSubmitBugHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { projectId } = req.params;
+    if (!projectId) {
+      res.status(400).json({ error: 'BadRequest', message: 'Missing projectId' });
+      return;
+    }
+
+    if (!(await verifyProject(projectId, orgReq.org.id, res))) return;
+
+    const { title, description, errorLogs, reproSteps, severity } = req.body;
+
+    if (!title || typeof title !== 'string') {
+      res.status(400).json({ error: 'BadRequest', message: 'title is required' });
+      return;
+    }
+    if (!description || typeof description !== 'string') {
+      res.status(400).json({ error: 'BadRequest', message: 'description is required' });
+      return;
+    }
+
+    const bugData: SubmitBugData = {
+      projectId,
+      title,
+      description,
+    };
+    if (typeof errorLogs === 'string' && errorLogs) {
+      bugData.errorLogs = errorLogs;
+    }
+    if (typeof reproSteps === 'string' && reproSteps) {
+      bugData.reproSteps = reproSteps;
+    }
+    if (severity && ['critical', 'high', 'medium', 'low'].includes(severity)) {
+      bugData.severity = severity;
+    }
+
+    const result = await submitAndProcessBug(bugData, orgReq.org.id);
+
+    res.status(201).json({
+      bug: result.bug,
+      story: result.story ?? null,
+      triaged: result.triaged,
+      storyCreated: result.storyCreated,
+      message: result.storyCreated
+        ? `Bug triaged and story ${result.story?.storyId} created. Agents will pick it up automatically.`
+        : result.triaged
+          ? 'Bug triaged successfully. Create a story manually or wait for batch processing.'
+          : 'Bug submitted. Triage pending.',
+    });
+  } catch (error) {
+    console.error('[BugReports] Error in quick bug submission:', error);
+    res.status(500).json({ error: 'InternalError', message: 'Failed to process bug report' });
   }
 }
 
@@ -187,6 +253,9 @@ router.get('/', requireOrgContext, (req: Request, res: Response): void => {
 });
 router.post('/', requireOrgContext, (req: Request, res: Response): void => {
   void submitBugHandler(req, res);
+});
+router.post('/quick', requireOrgContext, (req: Request, res: Response): void => {
+  void quickSubmitBugHandler(req, res);
 });
 router.get('/:id', requireOrgContext, (req: Request, res: Response): void => {
   void getBugHandler(req, res);

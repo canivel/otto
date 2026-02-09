@@ -12,6 +12,7 @@ import {
   getRunByIdInProject,
   createRun,
   cancelRun,
+  getActiveRuns,
   isValidAgent,
   isValidRunStatus,
   type CreateRunData,
@@ -20,6 +21,7 @@ import {
   type RunStatus,
 } from '../services/runService.js';
 import { getRunLogs } from '../services/runLogService.js';
+import { getActiveAssignmentsForProject } from '../services/agentCapacityService.js';
 
 const router = Router({ mergeParams: true });
 
@@ -309,6 +311,98 @@ async function getRunHandler(req: Request, res: Response): Promise<void> {
   }
 }
 
+/**
+ * GET /api/projects/:projectId/runs/active
+ * Get currently running runs for a project
+ * Returns runs with status 'running' and their associated story IDs
+ * Also includes agent assignment info (which specialized agent is working on each story)
+ */
+async function getActiveRunsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orgReq = req as OrgContextRequest;
+    const { org } = orgReq;
+    const { projectId } = req.params;
+
+    if (!projectId) {
+      res.status(400).json({
+        error: 'ValidationError',
+        message: 'Project ID is required',
+      });
+      return;
+    }
+
+    // Verify project exists and belongs to org
+    const project = await getProjectByIdInOrg(projectId, org.id);
+    if (!project) {
+      res.status(404).json({
+        error: 'NotFound',
+        message: 'Project not found',
+      });
+      return;
+    }
+
+    // Get both active runs and agent assignments
+    const [activeRuns, agentAssignments] = await Promise.all([
+      getActiveRuns(projectId),
+      getActiveAssignmentsForProject(projectId),
+    ]);
+
+    // Build a map of storyId -> agent assignment for quick lookup
+    const assignmentsByStory = new Map<string, {
+      agentId: string;
+      agentName: string;
+      agentType: string;
+      assignmentStatus: string;
+    }>();
+    for (const assignment of agentAssignments) {
+      if (assignment.storyId) {
+        assignmentsByStory.set(assignment.storyId, {
+          agentId: assignment.agentId,
+          agentName: assignment.agentName,
+          agentType: assignment.agentType,
+          assignmentStatus: assignment.status,
+        });
+      }
+    }
+
+    res.status(200).json({
+      runs: activeRuns.map((r) => {
+        const agentAssignment = r.storyId ? assignmentsByStory.get(r.storyId) : null;
+        return {
+          runId: r.runId,
+          storyId: r.storyId,
+          agent: r.agent, // LLM provider (claude/openai)
+          status: r.status,
+          startedAt: r.startedAt,
+          lastHeartbeatAt: r.lastHeartbeatAt,
+          podName: r.podName,
+          // Agent assignment info (the specialized agent working on this)
+          agentId: agentAssignment?.agentId ?? null,
+          agentName: agentAssignment?.agentName ?? null,
+          agentType: agentAssignment?.agentType ?? null,
+          assignmentStatus: agentAssignment?.assignmentStatus ?? null,
+        };
+      }),
+      // Also return all active agent assignments (for stories not yet in a run)
+      assignments: agentAssignments.map((a) => ({
+        agentId: a.agentId,
+        agentName: a.agentName,
+        agentType: a.agentType,
+        storyId: a.storyId,
+        runId: a.runId,
+        status: a.status,
+        startedAt: a.startedAt,
+      })),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to get active runs';
+    res.status(500).json({
+      error: 'GetActiveRunsFailed',
+      message,
+    });
+  }
+}
+
 // Wire up routes with requireOrgContext middleware
 router.get('/', requireOrgContext, (req: Request, res: Response): void => {
   void listRunsHandler(req, res);
@@ -317,6 +411,11 @@ router.get('/', requireOrgContext, (req: Request, res: Response): void => {
 // Apply stricter rate limit (10/minute) for run creation
 router.post('/', runCreationRateLimiter, requireOrgContext, (req: Request, res: Response): void => {
   void createRunHandler(req, res);
+});
+
+// Note: /active route MUST be defined BEFORE /:runId to avoid "active" being treated as a runId
+router.get('/active', requireOrgContext, (req: Request, res: Response): void => {
+  void getActiveRunsHandler(req, res);
 });
 
 router.get('/:runId', requireOrgContext, (req: Request, res: Response): void => {

@@ -472,6 +472,11 @@ export async function updateStory(
       // Clear completedAt if status changes from done to something else
       updateValues.completedAt = null;
     }
+
+    // Reset validation failures when unblocking a story (so it gets a fresh set of retries)
+    if (existing[0].status === 'blocked' && data.status === 'open') {
+      updateValues.validationFailures = 0;
+    }
   }
 
   // Perform update using the story's actual PRD ID

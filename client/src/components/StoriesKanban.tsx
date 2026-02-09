@@ -1,10 +1,10 @@
 /**
  * Stories Kanban Board
  * Displays stories in a Kanban view with columns: Open, In Progress, Done
- * Shows blocked indicators and dependency information
+ * Shows blocked indicators, dependency information, and agent status
  */
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,12 +24,17 @@ import {
   ChevronRight,
   BookOpen,
   Plus,
+  Bot,
+  MessageCircleQuestion,
+  Ban,
+  RotateCcw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
+import { getActiveRuns, getProjectQuestions, updateStoryStatus, type ActiveRun, type AgentAssignment, type PmQuestion } from '@/lib/api'
 
 // Types
 interface Story {
@@ -50,11 +55,12 @@ interface StoriesKanbanProps {
   runningStoryId?: string | null
   projectId: string
   onStoryCreated?: () => void
+  onStoriesChanged?: () => void
 }
 
 // Column configuration
 interface KanbanColumn {
-  id: 'open' | 'in_progress' | 'done'
+  id: 'open' | 'in_progress' | 'blocked' | 'done'
   title: string
   icon: React.ElementType
   iconColor: string
@@ -78,6 +84,14 @@ const COLUMNS: KanbanColumn[] = [
     iconColor: 'text-blue-500',
     bgColor: 'bg-blue-50 dark:bg-blue-950/30',
     borderColor: 'border-blue-200 dark:border-blue-800',
+  },
+  {
+    id: 'blocked',
+    title: 'Blocked',
+    icon: Ban,
+    iconColor: 'text-red-500',
+    bgColor: 'bg-red-50 dark:bg-red-950/30',
+    borderColor: 'border-red-200 dark:border-red-800',
   },
   {
     id: 'done',
@@ -129,8 +143,8 @@ function getUnmetDependencies(story: Story, allStories: Story[]): string[] {
 // Skeleton for loading state
 function KanbanSkeleton() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      {[1, 2, 3].map((col) => (
+    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      {[1, 2, 3, 4].map((col) => (
         <div key={col} className="space-y-3">
           <div className="flex items-center gap-2 p-3 rounded-t-lg bg-muted">
             <Skeleton className="h-5 w-5 rounded" />
@@ -158,25 +172,51 @@ function KanbanSkeleton() {
 function StoryCard({
   story,
   allStories,
-  isRunning,
+  activeRun,
+  questionCount,
   onClick,
+  onUnblock,
 }: {
   story: Story
   allStories: Story[]
-  isRunning: boolean
+  activeRun: ActiveRun | null
+  questionCount: number
   onClick: () => void
+  onUnblock?: () => void
 }) {
   const isBlocked = story.status !== 'done' && isStoryBlocked(story, allStories)
   const unmetDeps = getUnmetDependencies(story, allStories)
+  const isRunning = !!activeRun
+  const needsInput = questionCount > 0
+
+  // Format agent name for display
+  // Use specialized agent name if available, otherwise fall back to LLM provider
+  const agentLabel = activeRun?.agentName
+    ? activeRun.agentName
+    : activeRun?.agent === 'claude'
+      ? 'Claude'
+      : activeRun?.agent === 'openai'
+        ? 'OpenAI'
+        : activeRun?.agent
+  const agentTypeLabel = activeRun?.agentType
+    ? activeRun.agentType.replace(/_/g, ' ')
+    : null
+  const statusLabel = activeRun?.assignmentStatus === 'assigned'
+    ? 'starting'
+    : activeRun?.status === 'pending'
+      ? 'starting'
+      : 'building'
 
   return (
     <Card
       className={`cursor-pointer transition-all hover:shadow-md ${
         isRunning
           ? 'ring-2 ring-primary ring-offset-2 bg-primary/5'
-          : isBlocked
-            ? 'border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20'
-            : ''
+          : needsInput
+            ? 'ring-2 ring-orange-400 ring-offset-2 bg-orange-50/50 dark:bg-orange-950/20'
+            : isBlocked
+              ? 'border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20'
+              : ''
       }`}
       onClick={onClick}
     >
@@ -187,12 +227,22 @@ function StoryCard({
             <span className="font-mono text-xs text-muted-foreground">{story.storyId}</span>
             <div className="flex items-center gap-1">
               {isRunning && (
-                <Badge variant="default" className="text-xs animate-pulse">
-                  <Play className="h-3 w-3 mr-1" />
-                  Running
+                <Badge
+                  variant="default"
+                  className="text-xs animate-pulse bg-blue-600"
+                  title={agentTypeLabel ? `${agentTypeLabel} - ${statusLabel}` : statusLabel}
+                >
+                  <Bot className="h-3 w-3 mr-1" />
+                  {agentLabel} {statusLabel}
                 </Badge>
               )}
-              {isBlocked && !isRunning && (
+              {needsInput && (
+                <Badge variant="destructive" className="text-xs bg-orange-500 hover:bg-orange-600">
+                  <MessageCircleQuestion className="h-3 w-3 mr-1" />
+                  {questionCount}
+                </Badge>
+              )}
+              {isBlocked && !isRunning && !needsInput && (
                 <Badge variant="warning" className="text-xs">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   Blocked
@@ -204,8 +254,16 @@ function StoryCard({
           {/* Title */}
           <h4 className="font-medium text-sm line-clamp-2">{story.title}</h4>
 
+          {/* Needs input warning */}
+          {needsInput && (
+            <p className="text-xs text-orange-600 dark:text-orange-400 font-medium flex items-center gap-1">
+              <AlertTriangle className="h-3 w-3" />
+              Needs your input
+            </p>
+          )}
+
           {/* Dependencies */}
-          {story.dependsOn && story.dependsOn.length > 0 && (
+          {story.dependsOn && story.dependsOn.length > 0 && !needsInput && (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <Link2 className="h-3 w-3" />
               <span className="truncate">
@@ -215,10 +273,26 @@ function StoryCard({
           )}
 
           {/* Blocked warning */}
-          {isBlocked && unmetDeps.length > 0 && (
+          {isBlocked && unmetDeps.length > 0 && !needsInput && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
               Waiting on: {unmetDeps.join(', ')}
             </p>
+          )}
+
+          {/* Unblock button for blocked stories */}
+          {story.status === 'blocked' && onUnblock && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full text-xs h-7 border-red-200 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
+              onClick={(e) => {
+                e.stopPropagation()
+                onUnblock()
+              }}
+            >
+              <RotateCcw className="h-3 w-3 mr-1" />
+              Unblock &amp; Retry
+            </Button>
           )}
 
           {/* Footer */}
@@ -240,13 +314,15 @@ function StoryCard({
 function StoryDetailModal({
   story,
   allStories,
-  isRunning,
+  activeRun,
+  storyQuestions,
   open,
   onOpenChange,
 }: {
   story: Story | null
   allStories: Story[]
-  isRunning: boolean
+  activeRun: ActiveRun | null
+  storyQuestions: PmQuestion[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -254,12 +330,24 @@ function StoryDetailModal({
 
   const isBlocked = story.status !== 'done' && isStoryBlocked(story, allStories)
   const unmetDeps = getUnmetDependencies(story, allStories)
+  const isRunning = !!activeRun
+  // Use specialized agent name if available
+  const agentLabel = activeRun?.agentName
+    ? activeRun.agentName
+    : activeRun?.agent === 'claude'
+      ? 'Claude'
+      : activeRun?.agent === 'openai'
+        ? 'OpenAI'
+        : activeRun?.agent
+  const agentTypeLabel = activeRun?.agentType
+    ? activeRun.agentType.replace(/_/g, ' ')
+    : null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className="font-mono text-sm text-muted-foreground">{story.storyId}</span>
             <Badge
               variant={
@@ -275,9 +363,19 @@ function StoryDetailModal({
               {story.status.replace('_', ' ')}
             </Badge>
             {isRunning && (
-              <Badge variant="default" className="animate-pulse">
-                <Play className="h-3 w-3 mr-1" />
-                Running
+              <Badge
+                variant="default"
+                className="animate-pulse bg-blue-600"
+                title={agentTypeLabel || undefined}
+              >
+                <Bot className="h-3 w-3 mr-1" />
+                {agentLabel} building
+              </Badge>
+            )}
+            {storyQuestions.length > 0 && (
+              <Badge variant="destructive" className="bg-orange-500">
+                <MessageCircleQuestion className="h-3 w-3 mr-1" />
+                {storyQuestions.length} question{storyQuestions.length !== 1 ? 's' : ''}
               </Badge>
             )}
             {isBlocked && !isRunning && (
@@ -360,22 +458,31 @@ function StoryDetailModal({
 }
 
 // Kanban Column Component
-function KanbanColumn({
+function KanbanColumnComponent({
   column,
   stories,
   allStories,
-  runningStoryId,
+  activeRuns,
+  storyQuestionCounts,
   onStoryClick,
   onAddClick,
+  onUnblock,
 }: {
   column: KanbanColumn
   stories: Story[]
   allStories: Story[]
-  runningStoryId: string | null | undefined
+  activeRuns: ActiveRun[]
+  storyQuestionCounts: Map<string, number>
   onStoryClick: (story: Story) => void
   onAddClick?: () => void
+  onUnblock?: (story: Story) => void
 }) {
   const Icon = column.icon
+
+  // Count stories with pending questions
+  const questionsInColumn = stories.filter(s =>
+    (storyQuestionCounts.get(s.id) || 0) > 0
+  ).length
 
   return (
     <div className="flex flex-col min-h-[400px]">
@@ -388,6 +495,12 @@ function KanbanColumn({
         <Badge variant="outline" className="ml-auto">
           {stories.length}
         </Badge>
+        {questionsInColumn > 0 && (
+          <Badge variant="destructive" className="bg-orange-500 text-xs">
+            <MessageCircleQuestion className="h-3 w-3 mr-1" />
+            {questionsInColumn}
+          </Badge>
+        )}
         {onAddClick && (
           <Button
             size="sm"
@@ -410,15 +523,21 @@ function KanbanColumn({
             <p>No stories</p>
           </div>
         ) : (
-          stories.map((story) => (
-            <StoryCard
-              key={story.id}
-              story={story}
-              allStories={allStories}
-              isRunning={runningStoryId === story.storyId || runningStoryId === story.id}
-              onClick={() => onStoryClick(story)}
-            />
-          ))
+          stories.map((story) => {
+            const activeRun = activeRuns.find(r => r.storyId === story.id) || null
+            const questionCount = storyQuestionCounts.get(story.id) || 0
+            return (
+              <StoryCard
+                key={story.id}
+                story={story}
+                allStories={allStories}
+                activeRun={activeRun}
+                questionCount={questionCount}
+                onClick={() => onStoryClick(story)}
+                onUnblock={story.status === 'blocked' && onUnblock ? () => onUnblock(story) : undefined}
+              />
+            )
+          })
         )}
       </div>
     </div>
@@ -426,7 +545,7 @@ function KanbanColumn({
 }
 
 // Main StoriesKanban Component
-export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, onStoryCreated }: StoriesKanbanProps) {
+export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, onStoryCreated, onStoriesChanged }: StoriesKanbanProps) {
   const [selectedStory, setSelectedStory] = useState<Story | null>(null)
   const [isAddStoryOpen, setIsAddStoryOpen] = useState(false)
   const [newStoryTitle, setNewStoryTitle] = useState('')
@@ -434,12 +553,78 @@ export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, o
   const [isCreating, setIsCreating] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
 
+  // Active runs state (which agents are working on which stories)
+  const [activeRuns, setActiveRuns] = useState<ActiveRun[]>([])
+  // Agent assignments (specialized agents working on stories)
+  const [agentAssignments, setAgentAssignments] = useState<AgentAssignment[]>([])
+  // PM Questions state
+  const [questions, setQuestions] = useState<PmQuestion[]>([])
+
+  // Fetch active runs every 5 seconds
+  const fetchActiveRuns = useCallback(async () => {
+    if (!projectId) return
+    try {
+      const response = await getActiveRuns(projectId)
+      setActiveRuns(response.runs)
+      setAgentAssignments(response.assignments)
+    } catch (error) {
+      console.error('Failed to fetch active runs:', error)
+    }
+  }, [projectId])
+
+  // Fetch questions every 15 seconds
+  const fetchQuestions = useCallback(async () => {
+    if (!projectId) return
+    try {
+      const qs = await getProjectQuestions(projectId)
+      // Only show pending questions
+      setQuestions(qs.filter(q => q.status === 'pending'))
+    } catch (error) {
+      console.error('Failed to fetch questions:', error)
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    fetchActiveRuns()
+    const interval = setInterval(fetchActiveRuns, 5000)
+    return () => clearInterval(interval)
+  }, [fetchActiveRuns])
+
+  useEffect(() => {
+    fetchQuestions()
+    const interval = setInterval(fetchQuestions, 15000)
+    return () => clearInterval(interval)
+  }, [fetchQuestions])
+
+  // Build question counts map by story ID
+  const storyQuestionCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const q of questions) {
+      if (q.storyId) {
+        counts.set(q.storyId, (counts.get(q.storyId) || 0) + 1)
+      }
+    }
+    return counts
+  }, [questions])
+
+  // Get questions for the selected story
+  const selectedStoryQuestions = useMemo(() => {
+    if (!selectedStory) return []
+    return questions.filter(q => q.storyId === selectedStory.id)
+  }, [questions, selectedStory])
+
+  // Get active run for selected story
+  const selectedStoryRun = useMemo(() => {
+    if (!selectedStory) return null
+    return activeRuns.find(r => r.storyId === selectedStory.id) || null
+  }, [activeRuns, selectedStory])
+
   // Group stories by column
-  // Note: 'blocked' status stories go into 'open' column but show blocked indicator
   const groupedStories = useMemo(() => {
     return {
-      open: stories.filter((s) => s.status === 'open' || s.status === 'blocked'),
+      open: stories.filter((s) => s.status === 'open'),
       in_progress: stories.filter((s) => s.status === 'in_progress'),
+      blocked: stories.filter((s) => s.status === 'blocked'),
       done: stories.filter((s) => s.status === 'done'),
     }
   }, [stories])
@@ -491,6 +676,21 @@ export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, o
     }
   }
 
+  const handleUnblock = async (story: Story) => {
+    try {
+      await updateStoryStatus(projectId, story.storyId, 'open')
+      toast.success('Story unblocked', {
+        description: `${story.storyId} will be retried by the orchestrator.`,
+      })
+      if (onStoriesChanged) onStoriesChanged()
+    } catch (error) {
+      console.error('Failed to unblock story:', error)
+      toast.error('Failed to unblock story', {
+        description: 'Please try again.',
+      })
+    }
+  }
+
   if (isLoading) {
     return <KanbanSkeleton />
   }
@@ -514,16 +714,18 @@ export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, o
   return (
     <>
       {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {COLUMNS.map((column) => (
-          <KanbanColumn
+          <KanbanColumnComponent
             key={column.id}
             column={column}
             stories={groupedStories[column.id]}
             allStories={stories}
-            runningStoryId={runningStoryId}
+            activeRuns={activeRuns}
+            storyQuestionCounts={storyQuestionCounts}
             onStoryClick={handleStoryClick}
             onAddClick={column.id === 'open' ? () => setIsAddStoryOpen(true) : undefined}
+            onUnblock={column.id === 'blocked' ? handleUnblock : undefined}
           />
         ))}
       </div>
@@ -532,11 +734,8 @@ export function StoriesKanban({ stories, isLoading, runningStoryId, projectId, o
       <StoryDetailModal
         story={selectedStory}
         allStories={stories}
-        isRunning={
-          selectedStory
-            ? runningStoryId === selectedStory.storyId || runningStoryId === selectedStory.id
-            : false
-        }
+        activeRun={selectedStoryRun}
+        storyQuestions={selectedStoryQuestions}
         open={modalOpen}
         onOpenChange={setModalOpen}
       />

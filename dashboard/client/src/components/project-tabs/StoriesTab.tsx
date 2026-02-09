@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { formatDistanceToNow, differenceInSeconds } from 'date-fns';
 import {
   Circle,
@@ -9,6 +9,8 @@ import {
   Calendar,
   FileText,
   List,
+  MessageCircleQuestion,
+  Bot,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import {
@@ -19,6 +21,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { getProjectQuestions, getActiveRuns, type PmQuestion, type ActiveRun } from '@/lib/api';
 import type { Project, Story, StoryStatus } from '@/stores/projectStore';
 
 interface StoriesTabProps {
@@ -144,13 +147,19 @@ function groupStoriesByStatus(
 interface StoryCardProps {
   story: Story;
   allStories: Story[];
+  pendingQuestions: PmQuestion[];
+  activeRun?: ActiveRun;
   onClick: () => void;
 }
 
-function StoryCard({ story, allStories, onClick }: StoryCardProps) {
+function StoryCard({ story, allStories, pendingQuestions, activeRun, onClick }: StoryCardProps) {
   const [elapsedTime, setElapsedTime] = useState<string>('');
   const blocked = isStoryBlocked(story, allStories);
   const unmetDeps = getUnmetDependencies(story, allStories);
+
+  // Count questions linked to this story
+  const storyQuestions = pendingQuestions.filter(q => q.storyId === story.id);
+  const hasBlockingQuestions = storyQuestions.some(q => q.isBlocking);
 
   // Update elapsed time every second for in_progress stories
   useEffect(() => {
@@ -173,23 +182,38 @@ function StoryCard({ story, allStories, onClick }: StoryCardProps) {
         story.status === 'in_progress' &&
           'border-l-4 border-l-blue-500 bg-blue-500/5',
         story.status === 'done' &&
-          'border-l-4 border-l-green-500 bg-green-500/5'
+          'border-l-4 border-l-green-500 bg-green-500/5',
+        hasBlockingQuestions && 'ring-2 ring-orange-500/50 ring-offset-1'
       )}
       onClick={onClick}
     >
       <CardContent className="p-4">
         <div className="space-y-2">
-          {/* ID and blocked indicator */}
-          <div className="flex items-center justify-between">
+          {/* ID and status indicators */}
+          <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-sm font-medium text-primary">
               {story.id}
             </span>
-            {blocked && (
-              <span className="flex items-center gap-1 text-xs text-amber-500">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Blocked
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {/* Pending questions indicator */}
+              {storyQuestions.length > 0 && (
+                <span className={cn(
+                  'flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full',
+                  hasBlockingQuestions
+                    ? 'bg-orange-500/20 text-orange-600'
+                    : 'bg-blue-500/20 text-blue-600'
+                )}>
+                  <MessageCircleQuestion className="h-3 w-3" />
+                  {storyQuestions.length}
+                </span>
+              )}
+              {/* Blocked by dependencies indicator */}
+              {blocked && (
+                <span className="flex items-center gap-1 text-xs text-amber-500">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Title */}
@@ -197,17 +221,38 @@ function StoryCard({ story, allStories, onClick }: StoryCardProps) {
             {story.title}
           </p>
 
-          {/* PRD name badge */}
-          {story.prdName && (
-            <span className="inline-block px-1.5 py-0.5 text-[10px] font-medium rounded bg-muted text-muted-foreground">
-              {story.prdName}
-            </span>
-          )}
+          {/* PRD name badge and in-progress agent indicator */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {story.prdName && (
+              <span className="inline-block px-1.5 py-0.5 text-[10px] font-medium rounded bg-muted text-muted-foreground">
+                {story.prdName}
+              </span>
+            )}
+            {story.status === 'in_progress' && activeRun && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-600">
+                <Bot className="h-3 w-3 animate-pulse" />
+                {activeRun.agent === 'claude' ? 'Claude' : activeRun.agent} running
+              </span>
+            )}
+            {story.status === 'in_progress' && !activeRun && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-yellow-500/20 text-yellow-600">
+                <Bot className="h-3 w-3" />
+                Starting...
+              </span>
+            )}
+          </div>
 
           {/* Blocked dependencies */}
           {blocked && unmetDeps.length > 0 && (
             <p className="text-xs text-muted-foreground">
               Waiting on: {unmetDeps.join(', ')}
+            </p>
+          )}
+
+          {/* Blocking questions warning */}
+          {hasBlockingQuestions && (
+            <p className="text-xs text-orange-600 dark:text-orange-400 font-medium">
+              Needs your input to continue
             </p>
           )}
 
@@ -245,6 +290,8 @@ interface KanbanColumnProps {
   status: StoryStatus;
   stories: Story[];
   allStories: Story[];
+  pendingQuestions: PmQuestion[];
+  activeRuns: ActiveRun[];
   onStoryClick: (story: Story) => void;
   icon: React.ReactNode;
   headerClassName?: string;
@@ -254,6 +301,8 @@ function KanbanColumn({
   title,
   stories,
   allStories,
+  pendingQuestions,
+  activeRuns,
   onStoryClick,
   icon,
   headerClassName,
@@ -284,14 +333,20 @@ function KanbanColumn({
             </p>
           </div>
         ) : (
-          stories.map((story) => (
-            <StoryCard
-              key={story.id}
-              story={story}
-              allStories={allStories}
-              onClick={() => onStoryClick(story)}
-            />
-          ))
+          stories.map((story) => {
+            // Find active run for this story (match by story UUID id)
+            const storyRun = activeRuns.find(r => r.storyId === story.id);
+            return (
+              <StoryCard
+                key={story.id}
+                story={story}
+                allStories={allStories}
+                pendingQuestions={pendingQuestions}
+                activeRun={storyRun}
+                onClick={() => onStoryClick(story)}
+              />
+            );
+          })
         )}
       </div>
     </div>
@@ -501,6 +556,42 @@ function StoryDetailModal({
 export function StoriesTab({ project }: StoriesTabProps) {
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [pendingQuestions, setPendingQuestions] = useState<PmQuestion[]>([]);
+  const [activeRuns, setActiveRuns] = useState<ActiveRun[]>([]);
+
+  // Fetch pending questions for the project
+  const fetchQuestions = useCallback(async () => {
+    try {
+      const questions = await getProjectQuestions(project.id);
+      // Filter to only pending questions
+      setPendingQuestions(questions.filter(q => q.status === 'pending'));
+    } catch (err) {
+      console.error('Failed to fetch questions:', err);
+    }
+  }, [project.id]);
+
+  // Fetch active runs to show which agent is working on which story
+  const fetchActiveRuns = useCallback(async () => {
+    try {
+      const runs = await getActiveRuns(project.id);
+      setActiveRuns(runs);
+    } catch (err) {
+      console.error('Failed to fetch active runs:', err);
+    }
+  }, [project.id]);
+
+  useEffect(() => {
+    fetchQuestions();
+    fetchActiveRuns();
+    // Poll every 5 seconds for active runs (more frequent for real-time feel)
+    const runsInterval = setInterval(fetchActiveRuns, 5000);
+    // Poll every 15 seconds for questions
+    const questionsInterval = setInterval(fetchQuestions, 15000);
+    return () => {
+      clearInterval(runsInterval);
+      clearInterval(questionsInterval);
+    };
+  }, [fetchQuestions, fetchActiveRuns]);
 
   // Aggregate stories from all PRDs, annotating each with its PRD name
   const stories = useMemo(() => {
@@ -559,6 +650,8 @@ export function StoriesTab({ project }: StoriesTabProps) {
           status="open"
           stories={groupedStories.open}
           allStories={stories}
+          pendingQuestions={pendingQuestions}
+          activeRuns={activeRuns}
           onStoryClick={handleStoryClick}
           icon={<Circle className="h-4 w-4 text-gray-500" />}
           headerClassName="bg-gray-500/10"
@@ -570,6 +663,8 @@ export function StoriesTab({ project }: StoriesTabProps) {
           status="in_progress"
           stories={groupedStories.in_progress}
           allStories={stories}
+          pendingQuestions={pendingQuestions}
+          activeRuns={activeRuns}
           onStoryClick={handleStoryClick}
           icon={<PlayCircle className="h-4 w-4 text-blue-500" />}
           headerClassName="bg-blue-500/10"
@@ -581,6 +676,8 @@ export function StoriesTab({ project }: StoriesTabProps) {
           status="done"
           stories={groupedStories.done}
           allStories={stories}
+          pendingQuestions={pendingQuestions}
+          activeRuns={activeRuns}
           onStoryClick={handleStoryClick}
           icon={<CheckCircle2 className="h-4 w-4 text-green-500" />}
           headerClassName="bg-green-500/10"

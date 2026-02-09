@@ -18,6 +18,9 @@ import {
   type Story,
   type FeatureRequest,
 } from '../db/schema/index.js';
+import { createQuestion } from './pmQuestionService.js';
+import { agentEvaluations } from '../db/schema/index.js';
+import { scanStoryForDependencies, summarizeDependencies, type StoryDependency } from './storyDependencyService.js';
 import logger from '../utils/logger.js';
 
 /**
@@ -79,7 +82,7 @@ export interface ProjectIssue {
  */
 export interface RemediationAction {
   type: 'reopen_story' | 'add_feedback' | 'adjust_priority' | 'unblock_story' |
-        'cancel_run' | 'create_story' | 'notify_user' | 'reactivate_orchestration' | 'create_orchestration';
+        'cancel_run' | 'create_story' | 'notify_user' | 'reactivate_orchestration' | 'create_orchestration' | 'create_question';
   entityId: string;
   entityType: 'story' | 'run' | 'feature_request' | 'project';
   description: string;
@@ -113,6 +116,139 @@ async function isClaudeCliAvailable(): Promise<boolean> {
       resolve(false);
     }, 5000);
   });
+}
+
+/**
+ * Call Claude CLI with a prompt and return the response text
+ */
+async function callClaudeForAnalysis(prompt: string): Promise<string | null> {
+  const cliAvailable = await isClaudeCliAvailable();
+  if (!cliAvailable) {
+    return null;
+  }
+
+  return new Promise((resolve) => {
+    const child = spawn('claude', ['--print'], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: true,
+      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    });
+
+    let output = '';
+    child.stdin?.write(prompt);
+    child.stdin?.end();
+    child.stdout?.on('data', (data: Buffer) => { output += data.toString(); });
+    child.on('close', (code) => {
+      resolve(code === 0 ? output.trim() : null);
+    });
+    child.on('error', () => resolve(null));
+
+    // Timeout after 60 seconds for analysis
+    setTimeout(() => {
+      child.kill();
+      resolve(null);
+    }, 60000);
+  });
+}
+
+/**
+ * Pattern-based fallback to detect question type from evaluation data.
+ * Used when Claude analysis fails or returns null.
+ */
+function detectQuestionTypeFromPatterns(
+  evalSummary: string,
+  recommendations: string[],
+  improvements: string[],
+  story: Story,
+  storyDeps: StoryDependency[]
+): { questionType: string; question: string; context: string; secretKey?: string | null } {
+  // Combine all text sources for pattern scanning
+  const allText = [
+    evalSummary,
+    ...recommendations,
+    ...improvements,
+    story.title ?? '',
+    story.description ?? '',
+    ...(story.pmFeedback ?? []),
+  ].join(' ');
+
+  // Credential/API key error patterns
+  const secretPatterns = [
+    /\bapi[_\s-]?key\b/i,
+    /\bcredential/i,
+    /\bsecret[_\s-]?key\b/i,
+    /\bauth(?:entication|orization)?\s*(?:fail|error|invalid|missing)/i,
+    /\bhttp\s*40[13]\b/i,
+    /\bunauthorized\b/i,
+    /\bforbidden\b/i,
+    /\bmissing[_\s-]?credentials?\b/i,
+    /\bnot\s*configured\b/i,
+    /\binvalid\s*(?:api|token|key|credential)/i,
+    /\baccess[_\s-]?token\b.*(?:missing|invalid|required)/i,
+  ];
+
+  const isSecretIssue = secretPatterns.some((p) => p.test(allText));
+
+  if (isSecretIssue) {
+    let detectedSecretKey: string | null = null;
+    let detectedService = 'external service';
+
+    // Strategy 1: Use story dependency scanner (most reliable — reuses DEPENDENCY_PATTERNS)
+    if (storyDeps.length > 0) {
+      const apiKeyDep = storyDeps.find((d) => d.type === 'api_key') ?? storyDeps[0]!;
+      detectedSecretKey = apiKeyDep.envVarName;
+      detectedService = apiKeyDep.service;
+    }
+
+    // Strategy 2: Extract env var name directly from evaluation text
+    if (!detectedSecretKey) {
+      const envVarMatch = allText.match(/\b([A-Z][A-Z0-9_]{2,}_(?:KEY|TOKEN|SECRET|URL|PASSWORD))\b/);
+      if (envVarMatch?.[1]) {
+        detectedSecretKey = envVarMatch[1];
+      }
+    }
+
+    // Strategy 3: Detect service name and generate env var
+    if (!detectedSecretKey) {
+      const servicePatterns: Array<{ pattern: RegExp; key: string; service: string }> = [
+        { pattern: /\b(?:openweather(?:map)?)\b/i, key: 'OPENWEATHER_API_KEY', service: 'OpenWeatherMap' },
+        { pattern: /\b(?:google\s*maps?)\b/i, key: 'GOOGLE_MAPS_API_KEY', service: 'Google Maps' },
+        { pattern: /\b(?:stripe)\b/i, key: 'STRIPE_SECRET_KEY', service: 'Stripe' },
+        { pattern: /\b(?:twilio)\b/i, key: 'TWILIO_AUTH_TOKEN', service: 'Twilio' },
+        { pattern: /\b(?:sendgrid)\b/i, key: 'SENDGRID_API_KEY', service: 'SendGrid' },
+        { pattern: /\b(?:mapbox)\b/i, key: 'MAPBOX_ACCESS_TOKEN', service: 'Mapbox' },
+        { pattern: /\b(?:firebase)\b/i, key: 'FIREBASE_API_KEY', service: 'Firebase' },
+        { pattern: /\b(?:supabase)\b/i, key: 'SUPABASE_ANON_KEY', service: 'Supabase' },
+      ];
+
+      for (const { pattern, key, service } of servicePatterns) {
+        if (pattern.test(allText)) {
+          detectedSecretKey = key;
+          detectedService = service;
+          break;
+        }
+      }
+    }
+
+    // Last resort: generic API key
+    if (!detectedSecretKey) {
+      detectedSecretKey = 'API_KEY';
+    }
+
+    return {
+      questionType: 'secret',
+      question: `Story "${story.title}" is blocked because the ${detectedService} API key/credential is missing or invalid. Please provide the value for \`${detectedSecretKey}\`.`,
+      context: `The PM evaluation indicates authentication/credential failures. ${evalSummary.slice(0, 300)}`,
+      secretKey: detectedSecretKey,
+    };
+  }
+
+  // Default fallback for genuinely ambiguous cases
+  return {
+    questionType: 'clarification',
+    question: `Story "${story.title}" has been blocked after ${story.validationFailures} failed validation attempts. What additional information or configuration is needed to complete this work?`,
+    context: `Latest evaluation: ${evalSummary.slice(0, 300)}`,
+  };
 }
 
 /**
@@ -244,6 +380,28 @@ async function getRepeatedlyFailingStories(
     );
 
   return result;
+}
+
+/**
+ * Get stories that are blocked due to repeated validation failures
+ * (status = 'blocked', validationFailures >= 3, no existing pending question)
+ */
+async function getValidationBlockedStories(projectId: string): Promise<Story[]> {
+  const db = getDb();
+
+  const prdIds = await getPrdIdsForProject(projectId);
+  if (prdIds.length === 0) return [];
+
+  return db
+    .select()
+    .from(stories)
+    .where(
+      and(
+        inArray(stories.prdId, prdIds),
+        eq(stories.status, 'blocked'),
+        gte(stories.validationFailures, 3)
+      )
+    );
 }
 
 /**
@@ -496,7 +654,7 @@ export async function runProjectHealthCheck(
     });
   }
 
-  // Check for blocked stories
+  // Check for blocked stories (dependency blocks)
   const blockedStories = await getBlockedStories(projectId);
   for (const story of blockedStories) {
     issues.push({
@@ -507,6 +665,20 @@ export async function runProjectHealthCheck(
       affectedEntityType: 'story',
       suggestedAction: 'Complete dependency stories first',
       autoRemediable: false,
+    });
+  }
+
+  // Check for stories blocked due to validation failures (PM needs to analyze and ask user)
+  const validationBlockedStories = await getValidationBlockedStories(projectId);
+  for (const story of validationBlockedStories) {
+    issues.push({
+      type: 'blocked_story',
+      severity: 'high',
+      description: `Story ${story.storyId} blocked after ${story.validationFailures} validation failures`,
+      affectedEntityId: story.id,
+      affectedEntityType: 'story',
+      suggestedAction: 'Analyze failure pattern and ask user for required information',
+      autoRemediable: true,
     });
   }
 
@@ -655,6 +827,22 @@ export async function remediateIssue(
         return null;
       }
 
+      // Safety check: don't reopen blocked stories or those that hit validation limit
+      const [stuckStory] = await db
+        .select({ status: stories.status, validationFailures: stories.validationFailures })
+        .from(stories)
+        .where(eq(stories.id, issue.affectedEntityId))
+        .limit(1);
+
+      if (stuckStory?.status === 'blocked' || (stuckStory?.validationFailures ?? 0) >= 3) {
+        logger.info('[PMMonitor] Skipping stuck_story remediation - story is blocked or hit validation limit', {
+          storyId: issue.affectedEntityId,
+          status: stuckStory?.status,
+          validationFailures: stuckStory?.validationFailures,
+        });
+        return null;
+      }
+
       // Reopen stuck story with feedback
       const result = await db
         .update(stories)
@@ -662,7 +850,12 @@ export async function remediateIssue(
           status: 'open',
           pmFeedback: sql`array_append(COALESCE(${stories.pmFeedback}, ARRAY[]::text[]), ${'PM Agent: Story was stuck, reopened for retry'})`,
         })
-        .where(eq(stories.id, issue.affectedEntityId))
+        .where(
+          and(
+            eq(stories.id, issue.affectedEntityId),
+            sql`${stories.status} NOT IN ('blocked', 'done')`
+          )
+        )
         .returning();
 
       return {
@@ -675,6 +868,22 @@ export async function remediateIssue(
     }
 
     case 'validation_failure': {
+      // Safety check: don't reopen blocked stories or those that hit validation limit
+      const [failingStory] = await db
+        .select({ status: stories.status, validationFailures: stories.validationFailures })
+        .from(stories)
+        .where(eq(stories.id, issue.affectedEntityId))
+        .limit(1);
+
+      if (failingStory?.status === 'blocked' || (failingStory?.validationFailures ?? 0) >= 3) {
+        logger.info('[PMMonitor] Skipping validation_failure remediation - story is blocked or hit limit', {
+          storyId: issue.affectedEntityId,
+          status: failingStory?.status,
+          validationFailures: failingStory?.validationFailures,
+        });
+        return null;
+      }
+
       // Add feedback to guide next attempt
       const result = await db
         .update(stories)
@@ -683,7 +892,12 @@ export async function remediateIssue(
           priority: sql`GREATEST(0, ${stories.priority} - 10)`, // Lower priority
           pmFeedback: sql`array_append(COALESCE(${stories.pmFeedback}, ARRAY[]::text[]), ${'PM Agent: Multiple validation failures - lowered priority and reopened'})`,
         })
-        .where(eq(stories.id, issue.affectedEntityId))
+        .where(
+          and(
+            eq(stories.id, issue.affectedEntityId),
+            sql`${stories.status} NOT IN ('blocked', 'done')`
+          )
+        )
         .returning();
 
       return {
@@ -692,6 +906,187 @@ export async function remediateIssue(
         entityType: 'story',
         description: 'Added PM feedback and lowered priority for failing story',
         success: result.length > 0,
+      };
+    }
+
+    case 'blocked_story': {
+      // PM Agent analyzes why the story is blocked and creates a question for the user
+      const [blockedStory] = await db
+        .select()
+        .from(stories)
+        .where(eq(stories.id, issue.affectedEntityId))
+        .limit(1);
+
+      if (!blockedStory || blockedStory.status !== 'blocked' || (blockedStory.validationFailures ?? 0) < 3) {
+        return null;
+      }
+
+      // Check if we already have a pending question for this story
+      const { pmQuestions } = await import('../db/schema/index.js');
+      const existingQuestion = await db
+        .select({ id: pmQuestions.id })
+        .from(pmQuestions)
+        .where(
+          and(
+            eq(pmQuestions.storyId, issue.affectedEntityId),
+            eq(pmQuestions.status, 'pending')
+          )
+        )
+        .limit(1);
+
+      if (existingQuestion.length > 0) {
+        logger.info('[PMMonitor] Blocked story already has pending question, skipping', {
+          storyId: blockedStory.storyId,
+        });
+        return null;
+      }
+
+      // Get the latest evaluation with full details to understand the failure
+      const [latestEval] = await db
+        .select({
+          summary: agentEvaluations.summary,
+          outcome: agentEvaluations.outcome,
+          recommendations: agentEvaluations.recommendations,
+          improvements: agentEvaluations.improvements,
+          strengths: agentEvaluations.strengths,
+        })
+        .from(agentEvaluations)
+        .innerJoin(runs, eq(agentEvaluations.runId, runs.id))
+        .where(eq(runs.storyId, issue.affectedEntityId))
+        .orderBy(desc(agentEvaluations.createdAt))
+        .limit(1);
+
+      const evalSummary = latestEval?.summary ?? 'No evaluation details available';
+      const evalRecommendations = latestEval?.recommendations ?? [];
+      const evalImprovements = latestEval?.improvements ?? [];
+
+      // Build enriched evaluation context with all available details
+      let enrichedEvalContext = `Summary: ${evalSummary}`;
+      if (evalRecommendations.length > 0) {
+        enrichedEvalContext += `\n\nRecommendations from PM evaluation:\n${evalRecommendations.map((r, i) => `${i + 1}. ${r}`).join('\n')}`;
+      }
+      if (evalImprovements.length > 0) {
+        enrichedEvalContext += `\n\nAreas needing improvement:\n${evalImprovements.map((r, i) => `${i + 1}. ${r}`).join('\n')}`;
+      }
+
+      // Detect external API dependencies from story content
+      const storyDeps = scanStoryForDependencies(blockedStory);
+      if (storyDeps.length > 0) {
+        enrichedEvalContext += `\n\nDetected external API dependencies:\n${summarizeDependencies(storyDeps)}`;
+      }
+
+      // Use Claude to analyze the failure and generate the right question
+      const analysisPrompt = `You are a PM agent analyzing a blocked story that has failed validation ${blockedStory.validationFailures} times.
+
+Story: ${blockedStory.storyId} - ${blockedStory.title}
+Description: ${blockedStory.description ?? 'N/A'}
+
+Latest PM evaluation details:
+${enrichedEvalContext}
+
+Previous PM feedback:
+${(blockedStory.pmFeedback ?? []).slice(-6).join('\n')}
+
+Based on this analysis, determine what the user needs to provide to unblock this story.
+
+## Question Type Rules
+
+You MUST classify the question into one of these types:
+
+### "secret" type - Use when ANY of these apply:
+- The evaluation mentions HTTP 401, HTTP 403, "unauthorized", "forbidden", "authentication failed"
+- The evaluation mentions missing or invalid API keys, credentials, tokens, or secrets
+- The story requires external API services and the credentials are missing or failing
+- The recommendations include configuring or providing an API key
+- When type is "secret", you MUST set "secretKey" to the env var name (e.g., "OPENWEATHER_API_KEY", "STRIPE_SECRET_KEY")
+
+### "config" type - Use when:
+- The issue is about choosing a configuration option (e.g., which database, deployment region)
+- NOT about credentials, but about architectural or configuration choices
+
+### "clarification" type - Use when:
+- The issue is genuinely about ambiguous or unclear requirements
+- Neither credentials nor configuration choices are the issue
+
+Respond ONLY with this JSON (no other text):
+\`\`\`json
+{
+  "questionType": "secret" | "config" | "clarification",
+  "question": "The question to ask the user",
+  "context": "Brief explanation of why this is needed",
+  "secretKey": "ENV_VAR_NAME_IF_SECRET_TYPE_OR_NULL"
+}
+\`\`\`
+
+IMPORTANT: If you detect ANY sign of missing API keys or credentials, you MUST use "secret" type with the appropriate secretKey.`;
+
+      let questionData: { questionType: string; question: string; context: string; secretKey?: string | null } | null = null;
+
+      try {
+        const analysis = await callClaudeForAnalysis(analysisPrompt);
+        if (analysis) {
+          const jsonMatch = analysis.match(/```json\n?([\s\S]*?)\n?```/) || analysis.match(/\{[\s\S]*"question"[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[1] || jsonMatch[0]);
+            questionData = parsed;
+          }
+        }
+      } catch (err) {
+        logger.warn('[PMMonitor] Failed to parse Claude analysis for blocked story', { err });
+      }
+
+      // Fallback: pattern-based detection if Claude analysis failed
+      if (!questionData) {
+        questionData = detectQuestionTypeFromPatterns(
+          evalSummary,
+          evalRecommendations,
+          evalImprovements,
+          blockedStory,
+          storyDeps
+        );
+      }
+
+      // Get projectId from the story's PRD
+      const [storyPrd] = await db
+        .select({ projectId: prds.projectId })
+        .from(prds)
+        .where(eq(prds.id, blockedStory.prdId))
+        .limit(1);
+
+      if (!storyPrd) {
+        return null;
+      }
+
+      try {
+        const questionPayload: Parameters<typeof createQuestion>[0] = {
+          projectId: storyPrd.projectId,
+          storyId: blockedStory.id,
+          question: questionData.question,
+          questionType: questionData.questionType as 'secret' | 'config' | 'clarification',
+          context: questionData.context,
+          isBlocking: true,
+          priority: 90,
+          createdBy: 'pm_agent',
+        };
+        if (questionData.questionType === 'secret' && questionData.secretKey) {
+          questionPayload.secretKey = questionData.secretKey;
+        }
+        await createQuestion(questionPayload);
+
+        logger.info('[PMMonitor] Created question for blocked story', {
+          storyId: blockedStory.storyId,
+          questionType: questionData.questionType,
+        });
+      } catch (qErr) {
+        logger.warn('[PMMonitor] Failed to create question for blocked story', { qErr });
+      }
+
+      return {
+        type: 'create_question',
+        entityId: issue.affectedEntityId,
+        entityType: 'story',
+        description: `PM Agent analyzed blocked story and asked user: ${questionData.question.slice(0, 100)}`,
+        success: true,
       };
     }
 

@@ -3,7 +3,7 @@
  * Handles run operations including creating, listing, and getting run details
  */
 
-import { eq, and, desc, count } from 'drizzle-orm';
+import { eq, and, desc, count, inArray } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
 import {
   runs,
@@ -395,6 +395,47 @@ export async function createRun(
   await enqueueRunJob(jobData);
 
   return run;
+}
+
+/**
+ * Get active (running) runs for a project
+ * Returns runs that are currently in 'running' or 'pending' status
+ *
+ * @param projectId - Project ID
+ * @returns List of active runs with story information
+ */
+export async function getActiveRuns(projectId: string): Promise<Array<{
+  runId: string;
+  storyId: string | null;
+  agent: string;
+  status: string;
+  startedAt: Date | null;
+  lastHeartbeatAt: Date | null;
+  podName: string | null;
+}>> {
+  const db = getDb();
+
+  const activeRuns = await db
+    .select({
+      runId: runs.id,
+      storyId: runs.storyId,
+      agent: runs.agent,
+      status: runs.status,
+      startedAt: runs.startedAt,
+      lastHeartbeatAt: runs.lastHeartbeatAt,
+      podName: runs.podName,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.projectId, projectId),
+        // Running or pending status - use inArray for multiple statuses
+        inArray(runs.status, ['running', 'pending'])
+      )
+    )
+    .orderBy(desc(runs.startedAt));
+
+  return activeRuns;
 }
 
 /**

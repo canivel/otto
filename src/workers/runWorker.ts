@@ -46,6 +46,7 @@ import { uploadRunArtifacts } from '../services/storageService.js';
 import { enqueueEvaluationJob } from '../queues/evaluationQueue.js';
 import { getProjectPmAgent } from '../services/projectAgentService.js';
 import { decrementActiveRunCount } from '../services/orchestratorService.js';
+import { markAgentWorking, releaseAgent } from '../services/agentCapacityService.js';
 // Feature request and GitHub issue sync services used by handlePodCompletion
 // when feature stories complete (imported dynamically when needed)
 import { getOAuthToken } from '../services/claudeAuthService.js';
@@ -250,6 +251,31 @@ async function parseTokensFromLogs(runId: string): Promise<number> {
 }
 
 /**
+ * Parse cost from run logs
+ * Looks for [OTTO_COST] marker output by the entrypoint's --output-format json parsing
+ *
+ * @param runId - Run ID
+ * @returns Cost in USD (0 if unable to determine)
+ */
+async function parseCostFromLogs(runId: string): Promise<number> {
+  try {
+    const logs = await getRunLogs(runId, { limit: 1000 });
+
+    // Format: [OTTO_COST] <cost_usd>
+    for (const log of logs.logs) {
+      const match = log.content.match(/\[OTTO_COST\]\s+([\d.]+)/i);
+      if (match) {
+        return parseFloat(match[1]!);
+      }
+    }
+    return 0;
+  } catch (error) {
+    console.warn(`[RunWorker] Failed to parse cost from logs:`, error);
+    return 0;
+  }
+}
+
+/**
  * Artifact info parsed from logs
  */
 interface ArtifactInfo {
@@ -330,6 +356,10 @@ async function handlePodCompletion(
     });
     // Decrement active run count on failure so orchestrator can pick up new work
     await decrementActiveRunCount(projectId);
+    // Release agent assignment so it can take new work
+    await releaseAgent(runId, 'failed').catch((err) => {
+      console.warn(`[RunWorker] Failed to release agent for run ${runId}:`, err);
+    });
     return { runId, status: 'failed', errorMessage: 'Pod not found', durationMs };
   }
 
@@ -345,6 +375,10 @@ async function handlePodCompletion(
       });
       // Decrement active run count on failure so orchestrator can pick up new work
       await decrementActiveRunCount(projectId);
+      // Release agent assignment so it can take new work
+      await releaseAgent(runId, 'failed').catch((err) => {
+        console.warn(`[RunWorker] Failed to release agent for run ${runId}:`, err);
+      });
       return { runId, status: 'failed', errorMessage: gitError, durationMs };
     }
 
@@ -381,9 +415,11 @@ async function handlePodCompletion(
     // Record usage after successful run
     try {
       const tokensUsed = await parseTokensFromLogs(runId);
+      const costUsd = await parseCostFromLogs(runId);
       await recordAndReportUsage(runId, tokensUsed, agent);
-      console.log(`[RunWorker] Recorded usage for run ${runId}: ${tokensUsed} tokens`);
-      await addSystemLog(runId, `[system] Usage recorded: ${tokensUsed} tokens`);
+      const costStr = costUsd > 0 ? `, cost: $${costUsd.toFixed(4)}` : '';
+      console.log(`[RunWorker] Recorded usage for run ${runId}: ${tokensUsed} tokens${costStr}`);
+      await addSystemLog(runId, `[system] Usage recorded: ${tokensUsed} tokens${costStr}`);
     } catch (usageError) {
       // Usage tracking failure should not fail the run
       console.warn(`[RunWorker] Failed to record usage for run ${runId}:`, usageError);
@@ -447,6 +483,12 @@ async function handlePodCompletion(
             console.warn(`[RunWorker] Failed to update lastValidatedAt for story ${storyId}:`, tsErr);
           }
         }
+        // Note: releaseAgent() is called by the evaluation worker after PM review
+      } else {
+        // No PM agent — release the agent assignment directly
+        await releaseAgent(runId, 'completed').catch((err) => {
+          console.warn(`[RunWorker] Failed to release agent for run ${runId}:`, err);
+        });
       }
     } catch (evalError) {
       // Evaluation queuing failure should not fail the run
@@ -530,6 +572,10 @@ async function handlePodCompletion(
 
   // Decrement active run count on failure so orchestrator can pick up new work
   await decrementActiveRunCount(projectId);
+  // Release agent assignment so it can take new work
+  await releaseAgent(runId, 'failed').catch((err) => {
+    console.warn(`[RunWorker] Failed to release agent for run ${runId}:`, err);
+  });
 
   return { runId, status: 'failed', errorMessage, durationMs };
 }
@@ -720,15 +766,25 @@ async function processRunJob(
   const startTime = new Date();
   await updateRunStatus(runId, 'running', { startedAt: startTime });
 
+  // Transition agent assignment from 'assigned' to 'working'
+  await markAgentWorking(runId).catch((err) => {
+    console.warn(`[RunWorker] Failed to mark agent working for run ${runId}:`, err);
+  });
+
   // Update story status to 'in_progress' when run starts
   // But don't regress a story that's already done (prevents race with duplicate runs)
   if (storyId) {
     try {
       const db = getDb();
-      const [currentStory] = await db.select({ status: stories.status }).from(stories).where(eq(stories.id, storyId)).limit(1);
+      const [currentStory] = await db.select({ status: stories.status, validationFailures: stories.validationFailures }).from(stories).where(eq(stories.id, storyId)).limit(1);
       if (currentStory?.status === 'done') {
         console.log(`[RunWorker] Story ${storyId} is already done, skipping run ${runId}`);
         await updateRunStatus(runId, 'failed', { errorMessage: 'Story already completed' });
+        return { runId, status: 'failed' as const };
+      }
+      if (currentStory?.status === 'blocked') {
+        console.log(`[RunWorker] Story ${storyId} is blocked, skipping run ${runId}`);
+        await updateRunStatus(runId, 'failed', { errorMessage: 'Story is blocked — requires manual intervention' });
         return { runId, status: 'failed' as const };
       }
       await updateStoryStatusByUuid(storyId, 'in_progress');
@@ -986,6 +1042,10 @@ async function processRunJob(
 
     // Decrement active run count on failure so orchestrator can pick up new work
     await decrementActiveRunCount(projectId);
+    // Release agent assignment so it can take new work
+    await releaseAgent(runId, 'failed').catch((err) => {
+      console.warn(`[RunWorker] Failed to release agent for run ${runId}:`, err);
+    });
 
     return {
       runId,

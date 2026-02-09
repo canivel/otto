@@ -188,6 +188,19 @@ Run ID: ${RUN_ID}"
     commit_sha=$(git rev-parse HEAD)
     log_info "Latest commit: ${commit_sha}"
 
+    # Pull latest changes before pushing to handle concurrent runs
+    log_info "Pulling latest changes from origin/${branch}..."
+    if ! git pull --rebase origin "${branch}" 2>&1; then
+        log_error "Failed to rebase on latest changes (merge conflict)"
+        # Abort the rebase so the repo is in a clean state
+        git rebase --abort 2>/dev/null || true
+        echo "[OTTO_COMMIT_RESULT] PUSH_FAILED"
+        return 1
+    fi
+
+    # Update commit SHA after rebase (it may have changed)
+    commit_sha=$(git rev-parse HEAD)
+
     log_info "Pushing to origin/${branch}..."
     if ! git push origin "${branch}" 2>&1; then
         log_error "Failed to push to remote"
@@ -258,6 +271,159 @@ inject_skills() {
     log_success "Skills injection complete"
 }
 
+# Parse Claude's JSON output for usage stats and session info
+# Called after Claude -p --output-format json completes
+parse_claude_json_output() {
+    local json_file="$1"
+
+    if [ ! -f "$json_file" ] || [ ! -s "$json_file" ]; then
+        log_warn "No Claude JSON output to parse"
+        return 0
+    fi
+
+    # Extract key fields from the JSON output
+    local session_id num_turns duration_ms cost_usd
+    local input_tokens output_tokens cache_read_tokens cache_create_tokens
+
+    session_id=$(jq -r '.session_id // ""' "$json_file" 2>/dev/null)
+    num_turns=$(jq -r '.num_turns // 0' "$json_file" 2>/dev/null)
+    duration_ms=$(jq -r '.duration_ms // 0' "$json_file" 2>/dev/null)
+    cost_usd=$(jq -r '.total_cost_usd // 0' "$json_file" 2>/dev/null)
+    input_tokens=$(jq -r '.usage.input_tokens // 0' "$json_file" 2>/dev/null)
+    output_tokens=$(jq -r '.usage.output_tokens // 0' "$json_file" 2>/dev/null)
+    cache_read_tokens=$(jq -r '.usage.cache_read_input_tokens // 0' "$json_file" 2>/dev/null)
+    cache_create_tokens=$(jq -r '.usage.cache_creation_input_tokens // 0' "$json_file" 2>/dev/null)
+
+    # Output the result text (Claude's actual response)
+    local result_text
+    result_text=$(jq -r '.result // ""' "$json_file" 2>/dev/null)
+    if [ -n "$result_text" ] && [ "$result_text" != "null" ]; then
+        echo "<promise>COMPLETE</promise>"
+        # Show truncated result for logs
+        echo "$result_text" | head -20
+        if [ "$(echo "$result_text" | wc -l)" -gt 20 ]; then
+            echo "... (truncated, $(echo "$result_text" | wc -l) total lines)"
+        fi
+    fi
+
+    # Output structured markers for runWorker to parse
+    local total_tokens=$((${input_tokens:-0} + ${output_tokens:-0}))
+    echo "[OTTO_TOKENS] ${total_tokens}"
+    echo "[OTTO_COST] ${cost_usd}"
+    echo "[OTTO_SESSION] ${session_id}"
+    echo "[OTTO_TURNS] ${num_turns}"
+    echo "[OTTO_DURATION_API] ${duration_ms}"
+    echo "[OTTO_USAGE] input=${input_tokens} output=${output_tokens} cache_read=${cache_read_tokens} cache_create=${cache_create_tokens}"
+
+    # Store session_id for transcript lookup
+    echo "$session_id" > /tmp/claude_session_id
+}
+
+# Parse Claude's transcript JSONL and output human-readable trace lines
+# Claude Code automatically writes transcripts to ~/.claude/projects/<path>/<session_id>.jsonl
+output_execution_trace() {
+    local session_id=""
+    if [ -f /tmp/claude_session_id ]; then
+        session_id=$(cat /tmp/claude_session_id)
+    fi
+
+    # Find the transcript JSONL file
+    local transcript=""
+    if [ -n "$session_id" ]; then
+        # Look for transcript by session_id in Claude's projects directory
+        transcript=$(find /home/agent/.claude/projects/ -name "${session_id}.jsonl" 2>/dev/null | head -1)
+    fi
+
+    # Fallback: find the most recently modified JSONL in the projects dir
+    if [ -z "$transcript" ] || [ ! -f "$transcript" ]; then
+        transcript=$(find /home/agent/.claude/projects/ -name "*.jsonl" -type f 2>/dev/null | xargs ls -t 2>/dev/null | head -1)
+    fi
+
+    if [ -z "$transcript" ] || [ ! -f "$transcript" ] || [ ! -s "$transcript" ]; then
+        log_warn "No Claude transcript found for trace output"
+        return 0
+    fi
+
+    log_info "Reading transcript from: $transcript"
+
+    local turn_count=0
+    local tool_count=0
+    local total_input_tokens=0
+    local total_output_tokens=0
+    local total_cache_read=0
+
+    echo ""
+    echo "========================================"
+    echo "[TRACE] Claude Execution Trace"
+    echo "========================================"
+
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+
+        # Parse the message role
+        local role
+        role=$(echo "$line" | jq -r '.message.role // ""' 2>/dev/null) || continue
+
+        if [ "$role" = "assistant" ]; then
+            turn_count=$((turn_count + 1))
+
+            # Extract model and token usage
+            local model input_tok output_tok cache_tok
+            model=$(echo "$line" | jq -r '.message.model // "unknown"' 2>/dev/null)
+            input_tok=$(echo "$line" | jq -r '.message.usage.input_tokens // 0' 2>/dev/null)
+            output_tok=$(echo "$line" | jq -r '.message.usage.output_tokens // 0' 2>/dev/null)
+            cache_tok=$(echo "$line" | jq -r '.message.usage.cache_read_input_tokens // 0' 2>/dev/null)
+            total_input_tokens=$((total_input_tokens + ${input_tok:-0}))
+            total_output_tokens=$((total_output_tokens + ${output_tok:-0}))
+            total_cache_read=$((total_cache_read + ${cache_tok:-0}))
+
+            echo "[TRACE] --- Turn $turn_count | $model | ${input_tok}in/${output_tok}out tokens ---"
+
+            # Extract text content (truncated to 300 chars)
+            local text_content
+            text_content=$(echo "$line" | jq -r '
+                [.message.content[]? | select(.type == "text") | .text] | join("") | .[0:300]
+            ' 2>/dev/null)
+            if [ -n "$text_content" ] && [ "$text_content" != "null" ] && [ "$text_content" != "" ]; then
+                echo "[TRACE] Claude: ${text_content}"
+            fi
+
+            # Extract tool calls with key input parameters
+            local tools
+            tools=$(echo "$line" | jq -r '
+                .message.content[]? | select(.type == "tool_use") |
+                "[TRACE]   Tool: \(.name)" + (
+                    if .name == "Read" then " → " + (.input.file_path // "?" | split("/") | last)
+                    elif .name == "Edit" then " → " + (.input.file_path // "?" | split("/") | last)
+                    elif .name == "Write" then " → " + (.input.file_path // "?" | split("/") | last)
+                    elif .name == "Glob" then " → " + (.input.pattern // "?")
+                    elif .name == "Grep" then " → " + (.input.pattern // "?")
+                    elif .name == "Bash" then " → " + ((.input.command // "?") | .[0:100])
+                    elif .name == "Task" then " → " + (.input.description // "?")
+                    else ""
+                    end
+                )
+            ' 2>/dev/null)
+            if [ -n "$tools" ]; then
+                echo "$tools"
+                local turn_tools
+                turn_tools=$(echo "$line" | jq '[.message.content[]? | select(.type == "tool_use")] | length' 2>/dev/null)
+                tool_count=$((tool_count + ${turn_tools:-0}))
+            fi
+        fi
+    done < "$transcript"
+
+    local total_lines
+    total_lines=$(wc -l < "$transcript")
+
+    echo "========================================"
+    echo "[TRACE] Summary: $turn_count turns, $tool_count tool calls, $total_lines transcript lines"
+    echo "[TRACE] Tokens: $total_input_tokens input (+$total_cache_read cached), $total_output_tokens output"
+    echo "[OTTO_TOKENS] $((total_input_tokens + total_output_tokens))"
+    echo "========================================"
+    echo ""
+}
+
 # Run Claude agent
 run_claude() {
     log_info "Starting Claude agent..."
@@ -265,15 +431,22 @@ run_claude() {
     log_info "Project ID: ${PROJECT_ID:-N/A}"
     log_info "Story ID: ${STORY_ID:-N/A}"
 
-    # Run Claude in print mode (--print / -p):
-    #   - Outputs final result text to stdout when done
-    #   - Fast: no streaming overhead, no verbose JSON processing
-    # --dangerously-skip-permissions: allows autonomous file/command operations
+    # Run Claude in print mode with JSON output format:
+    #   - --output-format json: Returns structured JSON with usage stats, cost, session_id
+    #   - --model: Use the specified model (defaults to claude-opus-4-6)
+    #   - --dangerously-skip-permissions: allows autonomous file/command operations
+    # The JSONL transcript is written automatically to ~/.claude/projects/<path>/<session_id>.jsonl
+    local claude_model="${CLAUDE_MODEL:-claude-opus-4-6}"
+    local json_output="/tmp/claude_output.json"
     if command -v claude &> /dev/null; then
-        log_info "Running: claude -p --dangerously-skip-permissions"
+        log_info "Running: claude -p --model ${claude_model} --output-format json --dangerously-skip-permissions"
 
         set +e
-        echo "${PROMPT}" | claude -p --dangerously-skip-permissions 2>/tmp/claude_stderr.log
+        echo "${PROMPT}" | claude -p \
+            --model "${claude_model}" \
+            --output-format json \
+            --dangerously-skip-permissions \
+            > "$json_output" 2>/tmp/claude_stderr.log
         local exit_code=$?
         set -e
 
@@ -282,6 +455,12 @@ run_claude() {
             log_info "Claude stderr output:"
             cat /tmp/claude_stderr.log
         fi
+
+        # Parse the JSON output for usage stats, cost, and result text
+        parse_claude_json_output "$json_output"
+
+        # Output detailed execution trace from the JSONL transcript
+        output_execution_trace
 
         if [[ ${exit_code} -eq 0 ]]; then
             log_success "Claude agent completed successfully"

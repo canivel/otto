@@ -15,6 +15,7 @@ import {
 import { enqueueRunJob, getRunQueue, getJobState } from '../queues/runQueue.js';
 import { deletePod, getOrgNamespace } from './k8sService.js';
 import { projects } from '../db/schema/index.js';
+import { cleanupStaleAssignments } from './agentCapacityService.js';
 
 /**
  * Configuration thresholds for stuck detection
@@ -531,6 +532,16 @@ export async function runHealthCheck(): Promise<{
     if (result.success) {
       recoveriesSucceeded++;
     }
+  }
+
+  // Clean up stale agent assignments (runs completed but assignment not released)
+  try {
+    const cleanedUp = await cleanupStaleAssignments();
+    if (cleanedUp > 0) {
+      console.log(`[HealthMonitor] Cleaned up ${cleanedUp} stale agent assignments`);
+    }
+  } catch (err) {
+    console.warn('[HealthMonitor] Failed to clean up stale assignments:', err);
   }
 
   return {

@@ -365,6 +365,29 @@ export async function getRun(
 }
 
 /**
+ * Active run information
+ */
+export interface ActiveRun {
+  runId: string;
+  storyId: string | null;
+  agent: string;
+  status: string;
+  startedAt: string | null;
+  lastHeartbeatAt: string | null;
+  podName: string | null;
+}
+
+/**
+ * Fetch currently running runs for a project
+ */
+export async function getActiveRuns(projectId: string): Promise<ActiveRun[]> {
+  const result = await get<{ runs: ActiveRun[] }>(
+    `/projects/${encodeURIComponent(projectId)}/runs/active`
+  );
+  return result.runs;
+}
+
+/**
  * Fetch run log content
  */
 export async function getRunLog(
@@ -517,6 +540,9 @@ export async function deleteProjectSecret(
 
 export interface PmQuestion {
   id: string;
+  projectId: string;
+  prdId: string | null;
+  storyId: string | null;
   question: string;
   questionType: 'secret' | 'config' | 'clarification' | 'approval';
   context: string | null;
@@ -526,6 +552,7 @@ export interface PmQuestion {
   priority: number;
   answer: string | null;
   createdAt: string;
+  createdBy: string | null;
 }
 
 export async function getProjectQuestions(projectId: string): Promise<PmQuestion[]> {

@@ -50,9 +50,12 @@ export function BugReportsTab({ project }: BugReportsTabProps) {
   const [description, setDescription] = useState('');
   const [errorLogs, setErrorLogs] = useState('');
   const [reproSteps, setReproSteps] = useState('');
+  const [severity, setSeverity] = useState<'critical' | 'high' | 'medium' | 'low'>('medium');
   const [isSaving, setIsSaving] = useState(false);
+  const [quickSubmitting, setQuickSubmitting] = useState(false);
   const [triagingId, setTriagingId] = useState<string | null>(null);
   const [creatingStoryId, setCreatingStoryId] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const fetchBugs = useCallback(async () => {
     try {
@@ -73,9 +76,19 @@ export function BugReportsTab({ project }: BugReportsTabProps) {
     fetchBugs();
   }, [fetchBugs]);
 
+  const resetForm = () => {
+    setTitle('');
+    setDescription('');
+    setErrorLogs('');
+    setReproSteps('');
+    setSeverity('medium');
+    setShowForm(false);
+  };
+
   const handleSubmitBug = async () => {
     if (!title || !description) return;
     setIsSaving(true);
+    setError(null);
     try {
       const response = await fetch(`/api/projects/${project.id}/bugs`, {
         method: 'POST',
@@ -85,19 +98,48 @@ export function BugReportsTab({ project }: BugReportsTabProps) {
           description,
           errorLogs: errorLogs || undefined,
           reproSteps: reproSteps || undefined,
+          severity,
         }),
       });
       if (!response.ok) throw new Error('Failed to submit bug');
-      setTitle('');
-      setDescription('');
-      setErrorLogs('');
-      setReproSteps('');
-      setShowForm(false);
+      resetForm();
       await fetchBugs();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to submit bug');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  // Quick submit: Triage + Auto-create story in one click
+  const handleQuickSubmit = async () => {
+    if (!title || !description) return;
+    setQuickSubmitting(true);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const response = await fetch(`/api/projects/${project.id}/bugs/quick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          description,
+          errorLogs: errorLogs || undefined,
+          reproSteps: reproSteps || undefined,
+          severity,
+        }),
+      });
+      if (!response.ok) throw new Error('Failed to process bug');
+      const data = await response.json();
+      resetForm();
+      setSuccessMessage(data.message);
+      await fetchBugs();
+      // Clear success message after 5 seconds
+      setTimeout(() => setSuccessMessage(null), 5000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process bug');
+    } finally {
+      setQuickSubmitting(false);
     }
   };
 
@@ -160,6 +202,13 @@ export function BugReportsTab({ project }: BugReportsTabProps) {
             </div>
           )}
 
+          {successMessage && (
+            <div className="mb-4 p-3 rounded-md bg-green-500/10 text-green-600 dark:text-green-400 text-sm flex items-center gap-2">
+              <Bug className="h-4 w-4" />
+              {successMessage}
+            </div>
+          )}
+
           {/* New bug form */}
           {showForm && (
             <div className="mb-4 p-4 rounded-md border bg-muted/30 space-y-3">
@@ -199,10 +248,42 @@ export function BugReportsTab({ project }: BugReportsTabProps) {
                   onChange={(e) => setReproSteps(e.target.value)}
                 />
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={handleSubmitBug} disabled={isSaving || !title || !description}>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Severity</label>
+                <div className="flex gap-2 mt-1">
+                  {(['critical', 'high', 'medium', 'low'] as const).map((sev) => (
+                    <button
+                      key={sev}
+                      type="button"
+                      onClick={() => setSeverity(sev)}
+                      className={`px-3 py-1 text-xs rounded-md border transition-colors ${
+                        severity === sev
+                          ? SEVERITY_COLORS[sev] + ' border-current font-medium'
+                          : 'bg-muted/30 text-muted-foreground border-transparent hover:bg-muted/50'
+                      }`}
+                    >
+                      {sev}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Critical/High severity bugs will auto-create a story for immediate agent pickup.
+                </p>
+              </div>
+              <div className="flex gap-2 pt-2 border-t">
+                <Button
+                  size="sm"
+                  variant="default"
+                  onClick={handleQuickSubmit}
+                  disabled={quickSubmitting || isSaving || !title || !description}
+                  className="bg-red-600 hover:bg-red-700"
+                >
+                  {quickSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Bug className="h-4 w-4 mr-1" />}
+                  Quick Submit (Triage + Story)
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleSubmitBug} disabled={isSaving || quickSubmitting || !title || !description}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
-                  Submit Bug
+                  Submit Only
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>
                   Cancel

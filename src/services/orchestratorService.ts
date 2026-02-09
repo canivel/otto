@@ -376,6 +376,58 @@ export async function findNextWork(projectId: string): Promise<WorkItem | null> 
 
   const activeStoryIds = new Set(activeRuns.map(r => r.storyId).filter(Boolean));
 
+  // Get stories with recent failed runs to avoid tight retry loops (5-minute cooldown)
+  // Use COALESCE to handle runs where completedAt is null (e.g., stalled jobs)
+  const recentlyFailedRuns = await db
+    .select({ storyId: runs.storyId })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.projectId, projectId),
+        eq(runs.status, 'failed'),
+        sql`COALESCE(${runs.completedAt}, ${runs.createdAt}) > NOW() - INTERVAL '5 minutes'`
+      )
+    );
+
+  const recentlyFailedStoryIds = new Set(recentlyFailedRuns.map(r => r.storyId).filter(Boolean));
+
+  // Get stories with recent successful runs — cooldown to let PM evaluation complete
+  // before the orchestrator re-picks the story (prevents race with async eval)
+  const recentlySucceededRuns = await db
+    .select({ storyId: runs.storyId })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.projectId, projectId),
+        eq(runs.status, 'success'),
+        sql`COALESCE(${runs.completedAt}, ${runs.createdAt}) > NOW() - INTERVAL '2 minutes'`
+      )
+    );
+
+  const recentlySucceededStoryIds = new Set(recentlySucceededRuns.map(r => r.storyId).filter(Boolean));
+
+  // Get stories where the last 3 runs are ALL failures — stop retrying until manually resolved
+  // Uses a window function to check only the most recent 3 runs per story, not all-time failures
+  const repeatedlyFailedRuns = await db.execute(sql`
+    SELECT story_id
+    FROM (
+      SELECT story_id, status,
+             ROW_NUMBER() OVER (PARTITION BY story_id ORDER BY created_at DESC) as rn
+      FROM runs
+      WHERE project_id = ${projectId}
+        AND story_id IS NOT NULL
+    ) recent
+    WHERE rn <= 3
+    GROUP BY story_id
+    HAVING COUNT(*) = 3 AND COUNT(*) FILTER (WHERE status = 'failed') = 3
+  `);
+
+  const repeatedlyFailedRows = (repeatedlyFailedRuns as unknown as { rows: Array<{ story_id: string }> }).rows
+    ?? repeatedlyFailedRuns as unknown as Array<{ story_id: string }>;
+  const permanentlyFailedStoryIds = new Set(
+    Array.isArray(repeatedlyFailedRows) ? repeatedlyFailedRows.map(r => r.story_id) : []
+  );
+
   // Find first eligible story
   for (const story of allStories) {
     // Skip done stories
@@ -388,8 +440,28 @@ export async function findNextWork(projectId: string): Promise<WorkItem | null> 
       continue;
     }
 
+    // Skip stories that have hit PM validation failure limit (needs_revision loop)
+    if ((story.validationFailures ?? 0) >= 3) {
+      continue;
+    }
+
     // Skip stories with active runs
     if (activeStoryIds.has(story.id) || activeStoryIds.has(story.storyId)) {
+      continue;
+    }
+
+    // Skip stories with recent failed runs (cooldown to prevent tight retry loops)
+    if (recentlyFailedStoryIds.has(story.id) || recentlyFailedStoryIds.has(story.storyId)) {
+      continue;
+    }
+
+    // Skip stories with recent successful runs (let PM evaluation complete first)
+    if (recentlySucceededStoryIds.has(story.id) || recentlySucceededStoryIds.has(story.storyId)) {
+      continue;
+    }
+
+    // Skip stories that have failed 3+ times — needs manual intervention
+    if (permanentlyFailedStoryIds.has(story.id) || permanentlyFailedStoryIds.has(story.storyId)) {
       continue;
     }
 

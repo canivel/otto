@@ -125,11 +125,14 @@ export function parseLogLine(line: string, defaultTimestamp = new Date()): Parse
 export function classifyLogType(content: string): LogType {
   const lowerContent = content.toLowerCase();
 
-  // System messages - from K8s/container runtime
+  // System messages - from K8s/container runtime and trace output
   const systemPatterns = [
     /^\[k8s\]/i,
     /^\[container\]/i,
     /^\[system\]/i,
+    /^\[TRACE\]/,
+    /^\[OTTO_/,
+    /^={10,}/,
     /^container .* started/i,
     /^container .* exited/i,
     /^pulling image/i,

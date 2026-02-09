@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { useProject, useRuns } from '@/hooks/useApi';
+import { BlockingQuestionsAlert } from '@/components/BlockingQuestionsAlert';
 import {
   OverviewTab,
   StoriesTab,
@@ -217,6 +218,9 @@ export function ProjectDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Blocking Questions Alert - shown prominently when user input is needed */}
+      <BlockingQuestionsAlert projectId={project.id} />
 
       {/* Tabs */}
       <Tabs value={currentTab} onValueChange={handleTabChange}>

@@ -6,7 +6,7 @@
 
 import { spawn } from 'child_process';
 import { getDb } from '../db/index.js';
-import { pmQuestions, type PmQuestion } from '../db/schema/index.js';
+import { pmQuestions, stories, type PmQuestion } from '../db/schema/index.js';
 import { eq, and } from 'drizzle-orm';
 import {
   encryptSecretValue,
@@ -114,6 +114,48 @@ export async function answerQuestion(
     .returning();
 
   if (!updated) throw new Error('Failed to update question');
+
+  // Auto-unblock: if this was a blocking question linked to a blocked story, unblock it
+  if (question.isBlocking && question.storyId) {
+    try {
+      const [linkedStory] = await db
+        .select({ id: stories.id, status: stories.status })
+        .from(stories)
+        .where(eq(stories.id, question.storyId))
+        .limit(1);
+
+      if (linkedStory?.status === 'blocked') {
+        // Check if there are other pending blocking questions for this story
+        const otherBlocking = await db
+          .select({ id: pmQuestions.id })
+          .from(pmQuestions)
+          .where(
+            and(
+              eq(pmQuestions.storyId, question.storyId),
+              eq(pmQuestions.isBlocking, true),
+              eq(pmQuestions.status, 'pending')
+            )
+          )
+          .limit(1);
+
+        if (otherBlocking.length === 0) {
+          // No more pending blocking questions — unblock the story
+          await db
+            .update(stories)
+            .set({
+              status: 'open',
+              validationFailures: 0,
+            })
+            .where(eq(stories.id, question.storyId));
+
+          console.log(`[PmQuestionService] Auto-unblocked story ${question.storyId} after blocking question answered`);
+        }
+      }
+    } catch (unblockErr) {
+      console.warn('[PmQuestionService] Failed to auto-unblock story:', unblockErr);
+    }
+  }
+
   return updated;
 }
 

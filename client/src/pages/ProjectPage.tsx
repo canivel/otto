@@ -41,9 +41,12 @@ import {
   Activity,
   Cloud,
   Lightbulb,
+  Bug,
 } from 'lucide-react'
 import { DeploymentSettings } from '@/components/deployment'
 import { FeatureRequests } from '@/components/FeatureRequests'
+import { BugReportsPanel } from '@/components/BugReportsPanel'
+import { BlockingQuestionsAlert } from '@/components/BlockingQuestionsAlert'
 import { toast } from 'sonner'
 
 // Types
@@ -105,9 +108,9 @@ interface RunsResponse {
 }
 
 // Tab type for routing
-type TabValue = 'overview' | 'prd' | 'stories' | 'runs' | 'files' | 'features' | 'deployment' | 'settings'
+type TabValue = 'overview' | 'prd' | 'stories' | 'runs' | 'files' | 'features' | 'bugs' | 'deployment' | 'settings'
 
-const VALID_TABS: TabValue[] = ['overview', 'prd', 'stories', 'runs', 'files', 'features', 'deployment', 'settings']
+const VALID_TABS: TabValue[] = ['overview', 'prd', 'stories', 'runs', 'files', 'features', 'bugs', 'deployment', 'settings']
 
 // Helper functions
 function formatRelativeTime(dateString: string): string {
@@ -884,6 +887,15 @@ export function ProjectPage() {
         </div>
       </div>
 
+      {/* Blocking Questions Alert */}
+      <BlockingQuestionsAlert
+        projectId={project.id}
+        onQuestionAnswered={() => {
+          // Refresh stories when a question is answered
+          fetchStories()
+        }}
+      />
+
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList>
@@ -913,6 +925,10 @@ export function ProjectPage() {
           <TabsTrigger value="features" className="gap-2">
             <Lightbulb className="h-4 w-4" />
             Features
+          </TabsTrigger>
+          <TabsTrigger value="bugs" className="gap-2">
+            <Bug className="h-4 w-4" />
+            Bugs
           </TabsTrigger>
           <TabsTrigger value="deployment" className="gap-2">
             <Cloud className="h-4 w-4" />
@@ -960,6 +976,7 @@ export function ProjectPage() {
               runningStoryId={activeRun?.storyId}
               projectId={projectId || ''}
               onStoryCreated={fetchStories}
+              onStoriesChanged={fetchStories}
             />
           </TabsContent>
 
@@ -990,6 +1007,10 @@ export function ProjectPage() {
               projectId={project.id}
               hasGitHubRepo={!!project.githubRepoUrl}
             />
+          </TabsContent>
+
+          <TabsContent value="bugs">
+            <BugReportsPanel projectId={project.id} />
           </TabsContent>
 
           <TabsContent value="deployment">
