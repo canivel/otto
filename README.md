@@ -10,7 +10,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-Ready-326CE5?logo=kubernetes&logoColor=white)](https://kubernetes.io/)
-[![License](https://img.shields.io/badge/License-Proprietary-red)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 [Website](https://ottoagent.dev) • [Documentation](docs/) • [API Reference](docs/api.md)
 
@@ -19,8 +19,6 @@
 ---
 
 Otto Agent enables teams to run AI coding agents at scale. It provides a web dashboard, REST API, Kubernetes-based agent execution, and a fully autonomous multi-agent orchestration system.
-
-> **Note:** This is a private, closed-source project.
 
 ## Screenshots
 
@@ -416,10 +414,6 @@ AWS_SECRET_ACCESS_KEY=
 AWS_REGION=us-east-1
 S3_BUCKET=
 
-# LLM Provider Keys (for agent execution)
-ANTHROPIC_API_KEY=
-OPENAI_API_KEY=
-
 # Kubernetes (for production agent execution)
 K8S_NAMESPACE=otto-agents
 K8S_SERVICE_ACCOUNT=otto-agent-runner
@@ -486,7 +480,7 @@ npm run db:studio
 ## API Reference
 
 Base URL:
-- Production: `https://api.ottoagent.dev`
+- Production: `https://your-api-domain.com`
 - Development: `http://localhost:3005`
 
 ### Authentication
@@ -724,4 +718,4 @@ All state is stored in `.otto/` in your project:
 
 ## License
 
-Proprietary - All rights reserved.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

@@ -25,3 +25,7 @@ pnpm-debug.log*
 # Coverage / build
 coverage/
 dist/
+tsconfig.tsbuildinfo
+
+# Windows artifacts
+nul
